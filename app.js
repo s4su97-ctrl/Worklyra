@@ -17,6 +17,7 @@ async function api(path,opts={},base='/rest/v1'){
 }
 const rest=(p,o)=>api(p,o,'/rest/v1'),auth=(p,o)=>api(p,o,'/auth/v1');
 function saveSession(s){session=s;if(s)localStorage.setItem('worklyra_session',JSON.stringify(s));else localStorage.removeItem('worklyra_session')}
+(function(){try{const hp=new URLSearchParams(location.hash.slice(1));if(hp.get('access_token')){saveSession({access_token:hp.get('access_token'),refresh_token:hp.get('refresh_token'),expires_in:hp.get('expires_in'),token_type:hp.get('token_type')});history.replaceState(null,'',location.pathname)}else if(hp.get('error_description'))setTimeout(()=>toast(hp.get('error_description')),300)}catch{}})();
 async function refreshSession(){
  if(!session?.refresh_token)return false;
  try{const s=await auth('/token?grant_type=refresh_token',{method:'POST',body:JSON.stringify({refresh_token:session.refresh_token})});saveSession(s);return true}catch{saveSession(null);return false}
@@ -24,7 +25,7 @@ async function refreshSession(){
 async function ensureProfile(name,employeeId){
  const u=session.user;
  await rest('/profiles?on_conflict=id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=representation'},
-  body:JSON.stringify({id:u.id,email:u.email,full_name:name||u.user_metadata?.full_name||u.email.split('@')[0],employee_id:employeeId||u.user_metadata?.employee_id||null})});
+  body:JSON.stringify({id:u.id,email:u.email||(u.phone?u.phone+'@phone.worklyra.local':u.id+'@worklyra.local'),full_name:name||u.user_metadata?.full_name||u.user_metadata?.name||(u.email?u.email.split('@')[0]:u.phone||'Member'),employee_id:employeeId||u.user_metadata?.employee_id||null})});
  const rows=await rest(`/profiles?id=eq.${u.id}&select=*`);me=rows[0];
 }
 async function loadMembership(){
@@ -47,7 +48,7 @@ async function loadData(){
 const memberName=id=>data.members.find(m=>m.user_id===id)?.profiles?.full_name||'';
 const memberEmp=id=>data.members.find(m=>m.user_id===id)?.employee_id||data.members.find(m=>m.user_id===id)?.profiles?.employee_id||'';
 const idBadge=id=>memberEmp(id)?` <span class="pill">ID ${esc(memberEmp(id))}</span>`:'';
-function show(view){['loginView','signupView','setupView','appView'].forEach(v=>$('#'+v).classList.toggle('hidden',v!==view))}
+function show(view){['loginView','signupView','otpView','setupView','appView'].forEach(v=>$('#'+v).classList.toggle('hidden',v!==view))}
 async function boot(){
  if(!SB||!ANON){$('#setupNotice').classList.remove('hidden');show('loginView');return}
  if(!session){show('loginView');return}
@@ -70,6 +71,20 @@ $('#authForm').addEventListener('submit',async e=>{
 });
 $('#openSignup').onclick=()=>show('signupView');
 $('#backToLogin').onclick=()=>show('loginView');
+$('#googleLogin').onclick=()=>{location.href=SB+'/auth/v1/authorize?provider=google&redirect_to='+encodeURIComponent(location.origin+location.pathname)};
+let otpMode='phone';
+function openOtp(mode){otpMode=mode;$('#otpTitle').textContent=mode==='phone'?'Phone OTP login':'Email OTP login';$('#otpTargetLabel').firstChild.textContent=mode==='phone'?'Phone number':'Email';const t=$('#otpTarget');t.value='';t.placeholder=mode==='phone'?'+91XXXXXXXXXX':'you@company.com';t.type=mode==='phone'?'tel':'email';$('#otpCode').value='';show('otpView')}
+$('#phoneOtpLogin').onclick=()=>openOtp('phone');
+$('#emailOtpLogin').onclick=()=>openOtp('email');
+$('#otpBack').onclick=()=>show('loginView');
+function otpTargetVal(){let v=$('#otpTarget').value.trim();if(otpMode==='phone'){v=v.replace(/[\s-]/g,'');if(/^[6-9]\d{9}$/.test(v))v='+91'+v}return v.toLowerCase()}
+$('#sendOtp').onclick=async()=>{const v=otpTargetVal();if(!v)return toast(otpMode==='phone'?'Phone number enter cheyyu':'Email enter cheyyu');
+ try{await auth('/otp',{method:'POST',body:JSON.stringify(otpMode==='phone'?{phone:v,create_user:true}:{email:v,create_user:true})});toast('OTP ayachu. Code enter cheyyu.')}
+ catch(err){toast(/rate limit/i.test(err.message)?'OTP limit kazhinju. Kurach kazhinju try cheyyu.':/not enabled|provider|unsupported|sms/i.test(err.message)?(otpMode==='phone'?'Phone OTP setup pending aanu. Email login use cheyyu.':'Email OTP setup pending aanu.'):err.message)}};
+$('#otpForm').addEventListener('submit',async e=>{e.preventDefault();const v=otpTargetVal(),token=$('#otpCode').value.trim();
+ if(!v||!token)return toast('OTP code enter cheyyu');
+ try{const s=await auth('/verify',{method:'POST',body:JSON.stringify(otpMode==='phone'?{type:'sms',phone:v,token}:{type:'email',email:v,token})});
+  saveSession(s);await ensureProfile();toast('Welcome');boot()}catch(err){toast(err.message)}});
 $('#signupForm').addEventListener('submit',async e=>{
  e.preventDefault();
  const f=new FormData(e.target),email=String(f.get('email')||'').trim().toLowerCase(),password=String(f.get('password')||'');
