@@ -6,7 +6,7 @@
 <link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="styles.css">
 </head><body>
 <div id="loginView" class="login-wrap"><section class="login-card">
- <div class="brand"><div class="logo" aria-label="CrewLog logo"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="24" fill="#0f2a3d"/><path d="M70 30a26 26 0 1 0 0 40" fill="none" stroke="#ffffff" stroke-width="11" stroke-linecap="round"/><path d="M38 51l9 9 20-22" fill="none" stroke="#f59e0b" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div><h1>CrewLog</h1><p>Attendance · Log · Material</p></div></div>
+ <div class="brand"><div class="logo" aria-label="CrewLog logo"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="24" fill="#0f2a3d"/><path d="M70 30a26 26 0 1 0 0 40" fill="none" stroke="#ffffff" stroke-width="11" stroke-linecap="round"/><path d="M38 51l9 9 20-22" fill="none" stroke="#f59e0b" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div><h1>CrewLog</h1><p>Site work, simply managed</p></div></div>
  <div id="setupNotice" class="demo-box hidden"><b>Setup pending</b></div>
  <form id="authForm">
   <label>Your name<input name="name" placeholder="Full name" autocomplete="name"></label>
@@ -30,13 +30,13 @@
   <label>Invite code<input name="inviteCode" required placeholder="Invite code"></label>
   <label>Role<select name="role"><option value="worker">Worker</option><option value="supervisor">Supervisor</option><option value="viewer">Viewer</option></select></label>
   <button class="big" type="submit">Join</button></form>
- <button id="setupLogout" style="margin-top:14px">Logout</button>
+ <button id="setupLogout" class="danger big logout-bottom">Logout</button>
 </section></div>
 
 <div id="appView" class="hidden">
  <header class="topbar">
-  <div class="brand small"><div class="logo" aria-label="CrewLog logo"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="24" fill="#0f2a3d"/><path d="M70 30a26 26 0 1 0 0 40" fill="none" stroke="#ffffff" stroke-width="11" stroke-linecap="round"/><path d="M38 51l9 9 20-22" fill="none" stroke="#f59e0b" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div><b>CrewLog</b><span id="companyLine"></span></div></div>
-  <div class="userbox"><div><b id="userName"></b><span id="userRole"></span></div><button id="logoutBtn">Logout</button></div>
+  <div class="brand small"><div class="logo" aria-label="CrewLog logo"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="24" fill="#0f2a3d"/><path d="M70 30a26 26 0 1 0 0 40" fill="none" stroke="#ffffff" stroke-width="11" stroke-linecap="round"/><path d="M38 51l9 9 20-22" fill="none" stroke="#f59e0b" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div class="brand-text"><b>CrewLog</b><span id="siteLine">Site</span><span id="companyLine"></span></div></div>
+  <div class="userbox"><div><b id="userName"></b><span id="userRole"></span></div></div>
  </header>
  <main>
   <section class="hero"><div><p class="eyebrow" id="todayLine"></p><h2>Today</h2><p id="heroSub" class="muted"></p></div>

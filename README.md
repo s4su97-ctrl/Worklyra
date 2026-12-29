@@ -26,7 +26,7 @@ Real email-login app wired to Supabase. Frontend: static PWA (`index.html`,
 2. Create separate free Supabase project (Duo project untouched), run
    `schema.sql`, deploy `file-download` Edge Function, put project URL +
    anon/publishable key in `config.js`.
-3. Host this folder publicly (GitHub Pages repo `CrewLog` or Vercel).
+3. Host this folder publicly (GitHub Pages repo `CrewLog` (rename pending) or Vercel).
 4. Sasu: open live link → Create account with own email → confirm email →
    login → Create company (becomes admin) → add sites/materials →
    share invite code; workers join, admin approves.

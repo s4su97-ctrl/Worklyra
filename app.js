@@ -78,7 +78,7 @@ $('#signupBtn').onclick=async()=>{
  }catch(err){toast(err.message)}
 };
 async function logout(){try{await auth('/logout',{method:'POST'})}catch{}saveSession(null);me=company=membership=null;show('loginView')}
-$('#logoutBtn').onclick=logout;$('#setupLogout').onclick=logout;$('#refreshSetup').onclick=boot;
+$('#setupLogout').onclick=logout;$('#refreshSetup').onclick=boot;
 $('#createCompanyForm').addEventListener('submit',async e=>{
  e.preventDefault();const f=new FormData(e.target);
  try{await rest('/rpc/create_company',{method:'POST',body:JSON.stringify({p_name:f.get('companyName'),p_site_name:f.get('siteName')||null,p_employee_id:me.employee_id||null})});
@@ -90,7 +90,8 @@ $('#joinCompanyForm').addEventListener('submit',async e=>{
   toast('Join request sent · admin approval venam');boot()}catch(err){toast(err.message)}
 });
 function renderApp(){
- $('#companyLine').textContent=company.name+(me.employee_id?' · ID '+me.employee_id:'');
+ $('#siteLine').textContent=data.sites.length?data.sites[0].name+(data.sites.length>1?' +'+(data.sites.length-1)+' sites':''):'No site yet';
+ $('#companyLine').textContent=company.name;
  $('#userName').textContent=me.full_name;$('#userRole').textContent=role().toUpperCase()+(me.employee_id?' · ID '+me.employee_id:'');
  $('#todayLine').textContent=new Date().toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
  $('#heroSub').textContent=role()==='worker'?'Mark attendance, add today’s work, used materials and requirements.':'Approve entries, watch stock, requirements and working status.';
@@ -292,7 +293,7 @@ function renderSettings(){
  <div class="card"><h3>Privacy & Security</h3>
   <p class="meta">Admin approval · Files erase after download</p>
   <button onclick="resetPassword()">Reset password</button></div>
- <button class="danger big" onclick="logout()">Logout</button>`;
+ <button class="danger big logout-bottom" onclick="logout()">Logout</button>`;
 }
 window.toggleTheme=()=>{const dark=document.body.classList.toggle('dark');localStorage.setItem('crewlog_theme',dark?'dark':'light');renderSettings()};
 window.logout=logout;
