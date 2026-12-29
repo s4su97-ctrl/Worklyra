@@ -162,3 +162,38 @@ input,select,textarea{border-radius:10px}
 .logout-bottom:hover{background:#b42318;border-color:#b42318}
 body.dark .logout-bottom{background:#d92d20;border-color:#d92d20;color:#fff}
 body.dark .logout-bottom:hover{background:#b42318;border-color:#b42318}
+
+/* Engineering sketch background artwork (original inline SVG) */
+:root{--art:#17506e;--art-soft:#5b87a0;--art-teal:#0f766e;--art-amber:#d97706}
+body{position:relative}
+.bg-art{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;opacity:.16}
+.bg-art .art-grid{stroke:var(--art-soft);stroke-width:1;opacity:.35}
+.bg-art .art-line{stroke:var(--art);stroke-width:2.4}
+.bg-art .art-faint{stroke:var(--art-soft);stroke-width:1.6;opacity:.75}
+.bg-art .art-teal-line{stroke:var(--art-teal);stroke-width:2.2}
+.bg-art .art-amber-line{stroke:var(--art-amber);stroke-width:2.2}
+.bg-art .art-guide{stroke:var(--art-soft);stroke-width:1.5;stroke-dasharray:7 6;opacity:.8}
+.bg-art .art-ground{stroke:var(--art);stroke-width:2.4}
+.login-wrap{position:relative;z-index:1;background:radial-gradient(900px 600px at 20% 0,rgba(29,78,99,.90),rgba(15,42,61,.93) 60%,rgba(8,26,40,.96))}
+.login-wrap::before{content:"";position:absolute;inset:0;background:inherit;z-index:-1}
+body:has(.login-wrap:not(.hidden)) .bg-art{opacity:.85;--art:#cfe3ee;--art-soft:#7fa8bf;--art-teal:#5eead4;--art-amber:#fbbf24}
+.login-card{position:relative;z-index:1;background:rgba(255,255,255,.97)}
+#appView{position:relative;z-index:1}
+.card,.stat,.cal-card{background:rgba(255,255,255,.94)}
+.hero{background:rgba(255,255,255,.92)}
+body.dark{--art:#9fc6da;--art-soft:#4d7186;--art-teal:#2dd4bf;--art-amber:#fbbf24}
+body.dark .bg-art{opacity:.22}
+body.dark .card,body.dark .stat,body.dark .cal-card{background:rgba(19,38,53,.94)}
+body.dark .hero{background:linear-gradient(135deg,rgba(19,38,53,.94),rgba(23,58,52,.94))}
+body.dark .login-card{background:rgba(19,38,53,.97)}
+@media(max-width:720px){.bg-art{opacity:.12}body:has(.login-wrap:not(.hidden)) .bg-art{opacity:.8}}
+
+/* Lucide icons (ISC, see icons/LICENSE-lucide.txt) */
+.ic{width:19px;height:19px;flex:0 0 auto;vertical-align:-4px;margin-right:8px;opacity:.85}
+.ic-white{filter:invert(1);opacity:1}
+button:has(>.ic){display:inline-flex;align-items:center;justify-content:center;gap:2px}
+.tabs button.active .ic{filter:invert(1)}
+body.dark .ic{filter:invert(.92)}
+body.dark .ic-color{filter:none}
+h3 .ic{width:20px;height:20px}
+.login-wrap{background:radial-gradient(900px 600px at 20% 0,rgba(29,78,99,.52),rgba(15,42,61,.66) 60%,rgba(8,26,40,.80))}

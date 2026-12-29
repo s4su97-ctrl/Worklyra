@@ -215,7 +215,7 @@ function renderRequirements(){$('#tab-requirements').innerHTML=`<h3>Needs</h3>${
 window.decideReq=async(id,status)=>{try{await rest(`/requirements?id=eq.${id}`,{method:'PATCH',body:JSON.stringify({status})});reload('requirements')}catch(e){toast(e.message)}};
 function renderApprovals(){if(!isSuper()){$('#tab-approvals').innerHTML='';return}
  const pe=data.entries.filter(e=>e.approval==='pending'),pa=data.attendance.filter(a=>a.status==='pending');
- $('#tab-approvals').innerHTML=`<h3>Approvals</h3><div class="card"><h3>Attendance (${pa.length})</h3>
+ $('#tab-approvals').innerHTML=`<h3><img class="ic" src="icons/badge-check.svg" alt="">Approvals</h3><div class="card"><h3>Attendance (${pa.length})</h3>
  ${pa.map(a=>`<p><b>${esc(memberName(a.worker_id))}</b>${idBadge(a.worker_id)} · ${a.mark} · ${a.att_date} ${isAdmin()?`<button class="primary" onclick="decideAttendance('${a.id}','approved')">Approve</button>`:''}</p>`).join('')||'<p class="muted">None</p>'}</div>
  ${pe.length?pe.map(e=>entryCard(e,true)).join(''):'<div class="card muted">No entries pending</div>'}
  <div class="card"><h3>Needs</h3>${data.requirements.filter(r=>r.status==='pending').map(r=>`<p><b>${esc(r.item)}</b> · ${esc(r.qty||'')}</p>`).join('')||'<p class="muted">None</p>'}</div>
@@ -234,7 +234,7 @@ function fileRow(f){const targets=f.file_targets||[],done=targets.filter(t=>t.do
  ${isAdmin()&&pending.length?`<p class="meta"><b>Pending:</b> ${pending.map(nm).join(', ')}</p>`:''}
  <div class="row wrap">${action}${isAdmin()&&!erased?`<button class="danger" onclick="eraseFile('${f.id}')">Erase from cloud now</button>`:''}</div></div>`}
 function renderFiles(){const approved=data.members.filter(m=>m.status==='approved'&&m.user_id!==me.id);
- $('#tab-files').innerHTML=`<h3>Files</h3>
+ $('#tab-files').innerHTML=`<h3><img class="ic" src="icons/folder-open.svg" alt="">Files</h3>
  ${isAdmin()?`<div class="card"><h3>Upload</h3><div class="grid2">
   <label>Title<input id="fileTitle" placeholder="Drawing name"></label>
   <label>Site<select id="fileSite"><option value="">All</option>${data.sites.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select></label>
@@ -268,14 +268,14 @@ function reportText(){const ap=data.entries.filter(e=>e.approval==='approved');
  return `WORKLYRA REPORT — ${company.name}\nDate: ${today()}\n\nWork done (approved ${ap.length})\n${ap.map(e=>`- ${e.sites?.name||''} · ${e.block||''} · ${e.area||''}: ${e.work_done}`).join('\n')||'- None'}\n\nLow stock\n${data.materials.filter(m=>Number(m.balance)<=Number(m.low_threshold)).map(m=>`- ${m.name}: ${m.balance} ${m.unit}`).join('\n')||'- None'}\n\nPending: ${data.entries.filter(e=>e.approval==='pending').length} entries, ${data.requirements.filter(r=>r.status==='pending').length} requirements, ${data.attendance.filter(a=>a.status==='pending').length} attendance`}
 function renderReports(){$('#tab-reports').innerHTML=`<div class="card"><h3>Reports</h3><pre>${esc(reportText())}</pre>
  <div class="row wrap"><button class="primary" onclick="copyReport()">Copy</button><button onclick="window.print()">PDF</button>
- ${isAdmin()?'<button onclick="downloadBackup()">⬇ Backup download (JSON)</button>':''}</div>
+ ${isAdmin()?'<button onclick="downloadBackup()"><img class="ic" src="icons/download.svg" alt="">Backup download (JSON)</button>':''}</div>
 </div>`}
 window.copyReport=async()=>{try{await navigator.clipboard.writeText(reportText());toast('Report copied')}catch{toast('Copy not available')}};
 window.downloadBackup=()=>{const blob=new Blob([JSON.stringify({exported_at:new Date().toISOString(),company,...data},null,2)],{type:'application/json'});
  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`worklyra-backup-${today()}.json`;a.click();toast('Backup downloaded')};
 /* Admin */
 function renderAdmin(){if(!isAdmin()){$('#tab-admin').innerHTML='';return}
- $('#tab-admin').innerHTML=`<div class="card"><h3>Admin</h3>
+ $('#tab-admin').innerHTML=`<div class="card"><h3><img class="ic" src="icons/shield-check.svg" alt="">Admin</h3>
  <p class="meta">Company: <b>${esc(company.name)}</b> · Invite code: <b>${esc(company.invite_code||'')}</b></p>
  <h4>Requests</h4>${data.members.filter(m=>m.status==='pending').map(m=>`<div class="card" style="box-shadow:none"><b>${esc(m.profiles.full_name)}</b>
   <p class="meta">${esc(m.profiles.email)}${memberEmp(m.user_id)?' · ID '+esc(memberEmp(m.user_id)):''}</p>
@@ -298,7 +298,7 @@ window.addMaterial=async()=>{try{await rest('/materials',{method:'POST',body:JSO
 /* Settings */
 function renderSettings(){
  const dark=document.body.classList.contains('dark');
- $('#tab-settings').innerHTML=`<h3>Settings</h3>
+ $('#tab-settings').innerHTML=`<h3><img class="ic" src="icons/settings.svg" alt="">Settings</h3>
  <div class="card"><h3>Profile</h3>
   <div class="setting-row"><span>Name</span><b>${esc(me.full_name||'—')}</b></div>
   <div class="setting-row"><span>Email</span><b>${esc(me.email||'—')}</b></div>
@@ -307,12 +307,12 @@ function renderSettings(){
   <div class="setting-row"><span>Company</span><b>${esc(company.name||'—')}</b></div></div>
  <div class="card"><h3>Appearance</h3>
   <div class="setting-row"><span>Dark mode</span><button class="${dark?'primary':''}" onclick="toggleTheme()">${dark?'On':'Off'}</button></div></div>
- <div class="card"><h3>Files</h3>
+ <div class="card"><h3><img class="ic" src="icons/folder-open.svg" alt="">Files</h3>
   <div class="setting-row"><span>${data.files.length} files</span><button onclick="switchTab('files')">Open</button></div></div>
  <div class="card"><h3>Privacy & Security</h3>
   <p class="meta">Admin approval · Files erase after download</p>
   <button onclick="resetPassword()">Reset password</button></div>
- <button class="danger big logout-bottom" onclick="logout()">Logout</button>`;
+ <button class="danger big logout-bottom" onclick="logout()"><img class="ic ic-white" src="icons/log-out.svg" alt="">Logout</button>`;
 }
 window.toggleTheme=()=>{const dark=document.body.classList.toggle('dark');localStorage.setItem('worklyra_theme',dark?'dark':'light');renderSettings()};
 window.logout=logout;

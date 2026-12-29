@@ -1,4 +1,4 @@
-const CACHE='worklyra-live-v8';
-self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(['./','index.html','styles.css','app.js','config.js','manifest.webmanifest','logo.svg'])).then(()=>self.skipWaiting()))});
+const CACHE='worklyra-live-v9';
+self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(['./','index.html','styles.css','app.js','config.js','manifest.webmanifest','logo.svg','icons/google-g.svg','icons/phone.svg','icons/mail.svg','icons/calendar-check.svg','icons/clipboard-list.svg','icons/package.svg','icons/activity.svg','icons/clipboard-check.svg','icons/badge-check.svg','icons/folder-open.svg','icons/chart-column.svg','icons/shield-check.svg','icons/settings.svg','icons/log-out.svg','icons/plus.svg'])).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==CACHE).map(x=>caches.delete(x)))).then(()=>clients.claim()))});
 self.addEventListener('fetch',e=>{if(e.request.method!=='GET')return;e.respondWith(fetch(e.request).catch(()=>caches.match(e.request)))});

@@ -5,6 +5,46 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Crect%20width%3D%22100%22%20height%3D%22100%22%20rx%3D%2224%22%20fill%3D%22%230f2a3d%22%2F%3E%3Cpath%20d%3D%22M18%2028l12%2044%2014-30%2012%2030%22%20fill%3D%22none%22%20stroke%3D%22%23ffffff%22%20stroke-width%3D%2210%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3Cpath%20d%3D%22M56%2072L74%2028%22%20fill%3D%22none%22%20stroke%3D%22%23f59e0b%22%20stroke-width%3D%2210%22%20stroke-linecap%3D%22round%22%2F%3E%3Ccircle%20cx%3D%2280%22%20cy%3D%2224%22%20r%3D%225%22%20fill%3D%22%23f59e0b%22%2F%3E%3C%2Fsvg%3E">
 <link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="styles.css">
 </head><body>
+<svg class="bg-art" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMax slice" aria-hidden="true" focusable="false">
+<defs>
+<pattern id="bpGrid" width="48" height="48" patternUnits="userSpaceOnUse"><path d="M48 0H0V48" fill="none" class="art-grid"/></pattern>
+<filter id="sketchWobble" x="-2%" y="-2%" width="104%" height="104%"><feTurbulence type="fractalNoise" baseFrequency="0.012" numOctaves="2" seed="7" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="3.2"/></filter>
+</defs>
+<rect width="1440" height="900" fill="url(#bpGrid)"/>
+<g filter="url(#sketchWobble)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+<!-- dimension / construction guides -->
+<g class="art-guide"><path d="M90 118 H620 M90 106 v24 M620 106 v24 M96 118 l14-5 v10 z M614 118 l-14-5 v10 z"/><path d="M90 150 H420 M420 138 v24"/><circle cx="1180" cy="150" r="72"/><circle cx="1180" cy="150" r="52" stroke-dasharray="5 7"/><path d="M1180 66 v168 M1096 150 h168 M1180 96 l14 54-14 54-14-54 z" class="art-amber-line"/></g>
+<!-- left building under construction + scaffolding -->
+<g class="art-line"><path d="M120 852 V430 l4-4 h210 l3 426"/><path d="M124 520 h212 M122 612 h214 M121 704 h215 M124 434 l210 418 M334 434 L126 850" class="art-faint"/>
+<path d="M96 852 V470 M368 852 V470 M96 560 h272 M96 660 h272 M96 760 h272 M96 470 l272 190 M368 470 L96 660 M96 660 l272 192 M368 660 L96 852" class="art-teal-line"/>
+<path d="M150 470 v-34 M210 470 v-52 M275 470 v-30" class="art-amber-line"/></g>
+<!-- centre skyline buildings -->
+<g class="art-line"><path d="M430 852 V560 h128 v292 M558 852 V500 h150 v352 M708 852 V610 h118 v242"/>
+<path d="M452 600 h34 M502 600 h34 M452 650 h34 M502 650 h34 M452 700 h34 M502 700 h34 M452 750 h34 M502 750 h34" class="art-faint"/>
+<path d="M584 548 h38 M640 548 h38 M584 600 h38 M640 600 h38 M584 652 h38 M640 652 h38 M584 704 h38 M640 704 h38 M584 756 h38 M640 756 h38" class="art-faint"/>
+<path d="M732 652 h30 M778 652 h30 M732 702 h30 M778 702 h30 M732 752 h30 M778 752 h30" class="art-faint"/>
+<path d="M558 500 l75-38 75 38 M633 462 v-30" class="art-teal-line"/><circle cx="633" cy="424" r="5" class="art-amber-line"/></g>
+<!-- tower crane right -->
+<g class="art-line"><path d="M1058 852 V300 M1102 852 V300 M1058 300 h44 M1058 380 h44 M1058 460 h44 M1058 540 h44 M1058 620 h44 M1058 700 h44 M1058 780 h44"/>
+<path d="M1058 300 l44 80 M1102 300 l-44 80 M1058 460 l44 80 M1102 460 l-44 80 M1058 620 l44 80 M1102 620 l-44 80" class="art-faint"/>
+<path d="M1036 852 h88 M1058 852 l-34 0 M1102 852 l34 0"/>
+<path d="M1080 300 V238 M820 286 H1330 M820 286 l260-48 250 48 M1080 238 L852 282 M1080 238 l218 44" class="art-teal-line"/>
+<path d="M842 286 v34 h44 v-34 M1252 286 v150" class="art-amber-line"/>
+<path d="M1218 436 h68 l-8 44 h-52 z M1252 436 v-14" class="art-amber-line"/>
+<path d="M1080 238 l-22 62 h44 z"/></g>
+<!-- small right building -->
+<g class="art-line"><path d="M1180 852 V660 h150 v192"/><path d="M1206 700 h32 M1258 700 h32 M1206 748 h32 M1258 748 h32 M1206 796 h32 M1258 796 h32" class="art-faint"/><path d="M1172 660 h166" class="art-teal-line"/></g>
+<!-- centre-top sketch (visible on mobile) -->
+<g class="art-line" opacity=".85"><path d="M575 430 V235 h150 v195 M575 300 h150 M575 365 h150 M650 235 v195 M575 235 l150 195 M725 235 L575 430" class="art-faint"/>
+<path d="M600 235 v-28 M650 235 v-44 M700 235 v-24" class="art-amber-line"/>
+<path d="M855 430 V170 M885 430 V170 M855 230 h30 M855 300 h30 M855 370 h30 M855 170 l30 60 M885 170 l-30 60" />
+<path d="M610 196 H985 M870 132 L640 192 M870 132 l88 60 M870 170 V132" class="art-teal-line"/>
+<path d="M940 196 v64 M918 260 h44 l-5 30 h-34 z" class="art-amber-line"/>
+<path d="M520 150 h150 M520 140 v20 M670 140 v20" class="art-guide"/></g>
+<!-- ground hatch -->
+<g class="art-ground"><path d="M40 852 H1400"/><path d="M90 852 l-18 20 M190 852 l-18 20 M290 852 l-18 20 M390 852 l-18 20 M490 852 l-18 20 M590 852 l-18 20 M690 852 l-18 20 M790 852 l-18 20 M890 852 l-18 20 M990 852 l-18 20 M1090 852 l-18 20 M1190 852 l-18 20 M1290 852 l-18 20 M1390 852 l-18 20"/></g>
+</g></svg>
+
 <div id="loginView" class="login-wrap"><section class="login-card">
  <div class="brand"><div class="logo" aria-label="Worklyra logo"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="24" fill="#0f2a3d"/><path d="M18 28l12 44 14-30 12 30" fill="none" stroke="#ffffff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><path d="M56 72L74 28" fill="none" stroke="#f59e0b" stroke-width="10" stroke-linecap="round"/><circle cx="80" cy="24" r="5" fill="#f59e0b"/></svg></div><div><h1>Worklyra</h1><p>Site work, simply managed</p></div></div>
  <div id="setupNotice" class="demo-box hidden"><b>Setup pending</b></div>
@@ -13,9 +53,9 @@
   <label>Password<input name="password" type="password" required placeholder="Your password" autocomplete="current-password"></label>
   <button class="primary big" type="submit">Login</button>
   <button class="big" type="button" id="openSignup">Create account</button>
-  <button class="big" type="button" id="googleLogin">Continue with Google</button>
-  <button class="big" type="button" id="phoneOtpLogin">Phone OTP login</button>
-  <button class="big" type="button" id="emailOtpLogin">Email OTP login</button>
+  <button class="big" type="button" id="googleLogin"><img class="ic ic-color" src="icons/google-g.svg" alt="" aria-hidden="true">Continue with Google</button>
+  <button class="big" type="button" id="phoneOtpLogin"><img class="ic" src="icons/phone.svg" alt="" aria-hidden="true">Phone OTP login</button>
+  <button class="big" type="button" id="emailOtpLogin"><img class="ic" src="icons/mail.svg" alt="" aria-hidden="true">Email OTP login</button>
  </form>
 </section></div>
 
@@ -54,7 +94,7 @@
   <label>Invite code<input name="inviteCode" required placeholder="Invite code"></label>
   <label>Role<select name="role"><option value="worker">Worker</option><option value="supervisor">Supervisor</option><option value="viewer">Viewer</option></select></label>
   <button class="big" type="submit">Join</button></form>
- <button id="setupLogout" class="danger big logout-bottom">Logout</button>
+ <button id="setupLogout" class="danger big logout-bottom"><img class="ic ic-white" src="icons/log-out.svg" alt="" aria-hidden="true">Logout</button>
 </section></div>
 
 <div id="appView" class="hidden">
@@ -64,13 +104,13 @@
  </header>
  <main>
   <section class="hero"><div><p class="eyebrow" id="todayLine"></p><h2>Today</h2><p id="heroSub" class="muted"></p></div>
-  <button id="newEntryBtn" class="primary">+ Entry</button></section>
+  <button id="newEntryBtn" class="primary"><img class="ic ic-white" src="icons/plus.svg" alt="" aria-hidden="true">Entry</button></section>
   <section class="stats" id="stats"></section>
   <nav class="tabs" id="tabs">
-   <button data-tab="attendance">Attendance</button><button data-tab="log" class="active">Log</button>
-   <button data-tab="material">Material</button><button data-tab="status">Status</button>
-   <button data-tab="requirements">Needs</button><button data-tab="approvals">Approvals <span id="approvalBadge" class="badge"></span></button>
-   <button data-tab="files">Files</button><button data-tab="reports">Reports</button><button data-tab="admin">Admin</button><button data-tab="settings">Settings</button>
+   <button data-tab="attendance"><img class="ic" src="icons/calendar-check.svg" alt="" aria-hidden="true">Attendance</button><button data-tab="log" class="active"><img class="ic" src="icons/clipboard-list.svg" alt="" aria-hidden="true">Log</button>
+   <button data-tab="material"><img class="ic" src="icons/package.svg" alt="" aria-hidden="true">Material</button><button data-tab="status"><img class="ic" src="icons/activity.svg" alt="" aria-hidden="true">Status</button>
+   <button data-tab="requirements"><img class="ic" src="icons/clipboard-check.svg" alt="" aria-hidden="true">Needs</button><button data-tab="approvals"><img class="ic" src="icons/badge-check.svg" alt="" aria-hidden="true">Approvals <span id="approvalBadge" class="badge"></span></button>
+   <button data-tab="files"><img class="ic" src="icons/folder-open.svg" alt="" aria-hidden="true">Files</button><button data-tab="reports"><img class="ic" src="icons/chart-column.svg" alt="" aria-hidden="true">Reports</button><button data-tab="admin"><img class="ic" src="icons/shield-check.svg" alt="" aria-hidden="true">Admin</button><button data-tab="settings"><img class="ic" src="icons/settings.svg" alt="" aria-hidden="true">Settings</button>
   </nav>
   <div class="slides" id="slides"><div class="slides-track" id="slidesTrack">
    <section id="tab-attendance" class="tabpage" data-page="attendance"></section>
