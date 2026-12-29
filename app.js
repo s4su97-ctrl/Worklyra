@@ -6,7 +6,7 @@ let session=null;try{session=JSON.parse(localStorage.getItem('worklyra_session')
 let me=null,company=null,membership=null,data={sites:[],materials:[],entries:[],requirements:[],attendance:[],files:[],members:[]};
 const PREVIEW=true; /* Temporary: hide login, demo inside. Set false after Google/email setup. */
 let theme=localStorage.getItem('worklyra_theme')||'light';document.body.classList.toggle('dark',theme==='dark');
-let currentPage='log',calCursor=new Date(),selectedDate=today(),calPersonId='';
+let currentPage='attendance',calCursor=new Date(),selectedDate=today(),calPersonId='';
 const role=()=>membership?.role||'viewer',isAdmin=()=>role()==='admin',isSuper=()=>['admin','supervisor'].includes(role()),canEdit=()=>['admin','supervisor','worker'].includes(role());
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.remove('hidden');setTimeout(()=>t.classList.add('hidden'),6500)}
 async function api(path,opts={},base='/rest/v1'){
@@ -143,41 +143,35 @@ $('#joinCompanyForm').addEventListener('submit',async e=>{
   toast('Join request sent · admin approval venam');boot()}catch(err){toast(err.message)}
 });
 function renderApp(){
- $('#siteLine').textContent=data.sites.length?data.sites[0].name+(data.sites.length>1?' +'+(data.sites.length-1)+' sites':''):'No site yet';
+ $('#siteLine').textContent=data.sites.length?data.sites[0].name+(data.sites.length>1?' +'+(data.sites.length-1):''):'No site yet';
  $('#companyLine').textContent=company.name;
- $('#userName').textContent=me.full_name;$('#userRole').textContent=role().toUpperCase()+(me.employee_id?' · ID '+me.employee_id:'');
- $('#todayLine').textContent=new Date().toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
- $('#heroSub').textContent=role()==='worker'?'Mark attendance, add today’s work, used materials and requirements.':'Approve entries, watch stock, requirements and working status.';
  $('#newEntryBtn').style.display=canEdit()&&data.sites.length?'':'none';
- renderStats();renderAttendance();renderLog();renderMaterial();renderStatus();renderRequirements();renderApprovals();renderFiles();renderReports();renderAdmin();renderSettings();
- const pending=data.entries.filter(e=>e.approval==='pending').length+data.requirements.filter(r=>r.status==='pending').length+data.members.filter(m=>m.status==='pending').length+data.attendance.filter(a=>a.status==='pending').length;
- $('#approvalBadge').textContent=pending||'';
- $$('#tabs button').forEach(b=>{if(b.dataset.tab==='admin')b.style.display=isAdmin()?'':'none';if(b.dataset.tab==='approvals')b.style.display=isSuper()?'':'none'});
- if(role()==='worker'&&currentPage==='log')currentPage='attendance';
+ renderAttendance();renderLog();renderMaterial();renderFiles();renderSettings();
  switchTab(currentPage);
 }
 async function reload(page){await loadData();renderApp();if(page)switchTab(page)}
-function renderStats(){
- const low=data.materials.filter(m=>Number(m.balance)<=Number(m.low_threshold)).length;
- const present=new Set(data.attendance.filter(a=>a.att_date===today()&&a.mark!=='absent').map(a=>a.worker_id)).size;
- $('#stats').innerHTML=[[present,'Present'],[data.entries.filter(e=>e.approval==='pending').length,'Pending'],[low,'Low stock'],[data.requirements.filter(r=>r.status==='pending').length,'Needs']]
- .map(([n,l])=>`<div class="stat"><b>${n}</b><span>${l}</span></div>`).join('');
-}
-const visiblePages=()=>$$('#tabs button').filter(b=>b.style.display!=='none').map(b=>b.dataset.tab);
-function switchTab(name){const pages=visiblePages();if(!pages.includes(name))name=pages[0];currentPage=name;
- $$('#tabs button').forEach(b=>b.classList.toggle('active',b.dataset.tab===name));
- $$('.tabpage').forEach(p=>p.style.display=pages.includes(p.dataset.page)?'':'none');
- $('#slidesTrack').style.transform=`translateX(-${pages.indexOf(name)*100}%)`;
- $(`#tabs button[data-tab="${name}"]`)?.scrollIntoView({block:'nearest',inline:'center',behavior:'smooth'});
- $('#slideDots').innerHTML=pages.map((p,i)=>`<button class="${p===name?'active':''}" onclick="switchTab('${p}')"></button>`).join('');
- $('#prevSlide').disabled=pages.indexOf(name)<=0;$('#nextSlide').disabled=pages.indexOf(name)>=pages.length-1;
+const PAGES=['attendance','log','material','files','settings'];
+const PAGE_LABEL={attendance:'Attendance',log:'Log',material:'Material',files:'Files',settings:'Settings'};
+const visiblePages=()=>PAGES;
+function setTrack(px=0){const i=PAGES.indexOf(currentPage);$('#slidesTrack').style.transform=`translateX(calc(${-i*100}% + ${px}px))`}
+function switchTab(name){if(!PAGES.includes(name))name=PAGES[0];currentPage=name;
+ $('#slidesTrack').style.transition='transform .34s cubic-bezier(.25,.8,.3,1)';setTrack();
+ $('#slideLabel').textContent=PAGE_LABEL[name];
+ $('#slideDots').innerHTML=PAGES.map(p=>`<span class="dot${p===name?' active':''}"></span>`).join('');
  const pg=$('#tab-'+name);if(pg)pg.scrollTop=0}
 window.switchTab=switchTab;
-function slideBy(d){const p=visiblePages(),i=p.indexOf(currentPage)+d;if(i>=0&&i<p.length)switchTab(p[i])}
-$('#tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b)switchTab(b.dataset.tab)});
-$('#prevSlide').onclick=()=>slideBy(-1);$('#nextSlide').onclick=()=>slideBy(1);
-(()=>{const el=$('#slides');let x0,y0;el.addEventListener('pointerdown',e=>{if(e.target.matches('input,select,textarea'))return;x0=e.clientX;y0=e.clientY});
- el.addEventListener('pointerup',e=>{if(x0==null)return;const dx=e.clientX-x0,dy=e.clientY-y0;x0=null;if(Math.abs(dx)>55&&Math.abs(dx)>Math.abs(dy)*1.4)slideBy(dx<0?1:-1)})})();
+function slideBy(d){const i=PAGES.indexOf(currentPage)+d;if(i>=0&&i<PAGES.length)switchTab(PAGES[i])}
+/* Swipe / drag only — no slide buttons. Vertical scroll stays native (touch-action:pan-y). */
+(()=>{const el=$('#slides'),track=$('#slidesTrack');let x0=null,y0=0,dx=0,drag=false,swiped=false;
+ el.addEventListener('pointerdown',e=>{if(e.target.matches('input,select,textarea'))return;x0=e.clientX;y0=e.clientY;dx=0;drag=false;swiped=false});
+ el.addEventListener('pointermove',e=>{if(x0==null)return;dx=e.clientX-x0;const dy=e.clientY-y0;
+  if(!drag&&Math.abs(dx)>12&&Math.abs(dx)>Math.abs(dy)*1.3){drag=true;track.style.transition='none'}
+  if(drag){const i=PAGES.indexOf(currentPage);const edge=(i===0&&dx>0)||(i===PAGES.length-1&&dx<0);setTrack(edge?dx*.32:dx)}});
+ const end=()=>{if(x0==null)return;const wasDrag=drag,dist=dx;x0=null;drag=false;dx=0;
+  if(wasDrag&&Math.abs(dist)>52){swiped=true;slideBy(dist<0?1:-1)}else if(wasDrag)switchTab(currentPage)};
+ el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end);
+ el.addEventListener('click',e=>{if(swiped){e.preventDefault();e.stopPropagation();swiped=false}},true);
+})();
 /* Attendance calendar */
 const fmtDate=(y,m,d)=>`${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
 function renderAttendance(){
@@ -198,16 +192,15 @@ function renderAttendance(){
   :`<p class="meta" style="text-align:center"><b>${esc(me.full_name)}</b>${idBadge(me.id)}</p>`}
   <div class="cal-week">${['Su','Mo','Tu','We','Th','Fr','Sa'].map(d=>`<span>${d}</span>`).join('')}</div>
   <div class="cal-grid">${cells}</div>
-  <div class="cal-legend"><span><i class="dot-present"></i>Present</span><span><i class="dot-half"></i>Half day</span><span><i class="dot-absent"></i>Absent</span><span><i class="dot-pending"></i>Pending</span></div>
   <div class="cal-summary"><div><b>${cnt('present')}</b><span>Present</span></div><div><b>${cnt('half')}</b><span>Half</span></div><div><b>${cnt('absent')}</b><span>Absent</span></div><div><b>${cnt('present')+cnt('half')*0.5}</b><span>Days</span></div></div></div>
   <div class="card"><h3>${selectedDate===today()?'Today':selectedDate} — ${esc(memberName(calPersonId))}${idBadge(calPersonId)}</h3>
   ${sel?`<p><span class="pill ${sel.status}">${sel.mark} · ${sel.status}</span> <span class="meta">In ${esc(sel.in_time?.slice(0,5)||'—')} · Out ${esc(sel.out_time?.slice(0,5)||'—')} · ${esc(sel.sites?.name||'')} · ${esc(sel.area||'')}</span></p>`:'<p class="muted">Not marked</p>'}
   ${canMark?`<div class="cal-actions"><button class="btn-present" onclick="markAttendance('present')">✓ Present</button><button class="btn-half" onclick="markAttendance('half')">Half day</button><button class="btn-absent" onclick="markAttendance('absent')">Absent</button></div>
    <div class="grid2"><label>Site<select id="attSite">${data.sites.map(s=>`<option value="${s.id}" ${sel?.site_id===s.id?'selected':''}>${esc(s.name)}</option>`).join('')}</select></label>
    <label>Working area<input id="attArea" value="${esc(sel?.area||'')}" placeholder="Block / floor"></label></div>
-   <p class="tiny">${isAdmin()?'Admin marking approved directly.':'Marking goes for admin approval.'}</p>`:'<p class="muted">Read-only.</p>'}</div>
-  ${isSuper()?`<div class="card"><h3>Approvals (${data.attendance.filter(a=>a.status==='pending').length})</h3>
-   ${pending.map(a=>`<p><b>${esc(memberName(a.worker_id))}</b>${idBadge(a.worker_id)} · ${a.mark} · ${a.att_date} ${isAdmin()?`<button class="primary" onclick="decideAttendance('${a.id}','approved')">Approve</button> <button onclick="correctAttendance('${a.id}')">Half day</button> <button class="danger" onclick="decideAttendance('${a.id}','rejected')">Reject</button>`:''}</p>`).join('')||'<p class="muted">None</p>'}</div>`:''}`;
+   `:'<p class="muted">Read-only.</p>'}</div>
+  ${isSuper()&&pending.length?`<div class="card compact"><h3>Pending approval (${data.attendance.filter(a=>a.status==='pending').length})</h3>
+   ${pending.map(a=>`<p class="line"><b>${esc(memberName(a.worker_id))}</b>${idBadge(a.worker_id)} · ${a.mark} · ${a.att_date} ${isAdmin()?`<button class="primary small-btn" onclick="decideAttendance('${a.id}','approved')">Approve</button> <button class="small-btn" onclick="correctAttendance('${a.id}')">Half</button> <button class="danger small-btn" onclick="decideAttendance('${a.id}','rejected')">Reject</button>`:''}</p>`).join('')}</div>`:''}`;
 }
 window.moveMonth=d=>{calCursor=new Date(calCursor.getFullYear(),calCursor.getMonth()+d,1);renderAttendance()};
 window.setCalPerson=id=>{calPersonId=id;renderAttendance()};
@@ -221,62 +214,59 @@ window.markAttendance=async mark=>{
 window.decideAttendance=async(id,status)=>{try{await rest(`/attendance?id=eq.${id}`,{method:'PATCH',body:JSON.stringify({status})});reload('attendance')}catch(e){toast(e.message)}};
 window.correctAttendance=async id=>{try{await rest(`/attendance?id=eq.${id}`,{method:'PATCH',body:JSON.stringify({mark:'half',status:'approved'})});reload('attendance')}catch(e){toast(e.message)}};
 /* Entries */
-function entryCard(e,actions=false){return `<article class="card"><div class="row" style="justify-content:space-between"><h3>${esc(e.sites?.name||'Site')} · ${esc(e.block||'')}</h3><span class="pill ${e.approval}">${e.approval}</span></div>
- <p class="meta">${e.entry_date} · ${esc(e.profiles?.full_name||'')}${e.profiles?.employee_id?' (ID '+esc(e.profiles.employee_id)+')':''} · ${esc(e.area||'')} · Manpower ${e.manpower} · ${esc(e.work_status)}</p><p>${esc(e.work_done)}</p>
- <div class="chips">${(e.entry_materials||[]).map(m=>`<span class="chip">${esc(m.material_name)} · ${m.qty} ${esc(m.unit)}</span>`).join('')}</div>
- <p class="meta"><b>Machines:</b> ${(e.entry_machines||[]).map(m=>esc(m.machine_name)).join(', ')||'—'}${e.remarks?`<br><b>Remarks:</b> ${esc(e.remarks)}`:''}</p>
- ${actions&&e.approval==='pending'&&isAdmin()?`<div class="row"><button class="primary" onclick="decideEntry('${e.id}','approved')">Approve & deduct stock</button><button class="danger" onclick="decideEntry('${e.id}','rejected')">Reject</button></div>`:''}</article>`}
+function entryCard(e){const mats=(e.entry_materials||[]).map(m=>`${esc(m.material_name)} ${m.qty}${esc(m.unit)}`).join(' · ');
+ const macs=(e.entry_machines||[]).map(m=>esc(m.machine_name)).join(', ');
+ return `<article class="card compact"><div class="row between"><h3>${esc(e.block||'')} ${esc(e.area||'')}</h3><span class="pill ${e.approval}">${e.approval}</span></div>
+ <p class="meta">${e.entry_date} · ${esc(e.profiles?.full_name||'')}${e.profiles?.employee_id?' · ID '+esc(e.profiles.employee_id):''} · ${esc(e.work_status)} · Manpower ${e.manpower}</p>
+ <p class="work">${esc(e.work_done)}</p>
+ ${mats?`<p class="meta">${mats}</p>`:''}${macs?`<p class="meta">${macs}</p>`:''}${e.remarks?`<p class="meta">${esc(e.remarks)}</p>`:''}
+ ${e.approval==='pending'&&isAdmin()?`<div class="row"><button class="primary small-btn" onclick="decideEntry('${e.id}','approved')">Approve & deduct</button><button class="danger small-btn" onclick="decideEntry('${e.id}','rejected')">Reject</button></div>`:''}</article>`}
+function statusStrip(){return data.sites.map(site=>{const es=data.entries.filter(e=>e.site_id===site.id&&e.approval==='approved');
+ const done=es.filter(e=>e.work_status==='Completed').length,pct=es.length?Math.round(done/es.length*100):0;
+ return `<div class="status-chip"><b>${esc(site.name)}</b><span>${pct}% done</span><div class="progress"><i style="width:${pct}%"></i></div></div>`}).join('')}
 function renderLog(){const rows=role()==='worker'?data.entries.filter(e=>e.worker_id===me.id):data.entries;
- $('#tab-log').innerHTML=`<h3>Log</h3>${rows.length?rows.map(e=>entryCard(e)).join(''):'<div class="card muted">No entries</div>'}`}
+ const pend=rows.filter(e=>e.approval==='pending').length;
+ $('#tab-log').innerHTML=`<div class="page-head"><h3><img class="ic" src="icons/clipboard-list.svg" alt="">Log</h3>
+ <span class="meta">${pend?pend+' pending · ':''}${rows.length} entries</span>
+ <span class="head-actions"><button class="small-btn" onclick="copyReport()">Report</button><button class="small-btn" onclick="window.print()">PDF</button></span></div>
+ <div class="status-strip">${statusStrip()}</div>
+ ${rows.length?rows.map(entryCard).join(''):'<div class="card muted">No entries</div>'}`}
 window.decideEntry=async(id,decision)=>{try{
  if(decision==='approved')await rest('/rpc/approve_entry',{method:'POST',body:JSON.stringify({p_entry:id})});
  else await rest(`/daily_entries?id=eq.${id}`,{method:'PATCH',body:JSON.stringify({approval:'rejected'})});
- toast(decision==='approved'?'Approved · stock deducted':'Rejected');reload('approvals')}catch(e){toast(e.message)}};
-function renderMaterial(){$('#tab-material').innerHTML=`<div class="card"><h3>Material</h3><table><tr><th>Material</th><th>Balance</th><th>Status</th></tr>
- ${data.materials.map(m=>`<tr><td><b>${esc(m.name)}</b><br><span class="meta">${esc(m.unit)}</span></td><td><b>${m.balance}</b> ${esc(m.unit)}</td><td>${Number(m.balance)<=Number(m.low_threshold)?'<span class="pill low">Low stock</span>':'<span class="pill approved">OK</span>'}</td></tr>`).join('')||'<tr><td>No material</td></tr>'}</table>
-</div>`}
-function renderStatus(){
- const bySite=data.sites.map(s=>{const es=data.entries.filter(e=>e.site_id===s.id&&e.approval==='approved');
-  const done=es.filter(e=>e.work_status==='Completed').length,pct=es.length?Math.round(done/es.length*100):0;
-  const last=es[0];return {s,pct,last,count:es.length}});
- $('#tab-status').innerHTML=`<h3>Status</h3><div class="grid2">${bySite.map(x=>`<div class="card"><h3>${esc(x.s.name)}</h3>
-  <p class="meta">${x.count} entries${x.last?`<br>${esc(x.last.block||'')} · ${esc(x.last.area||'')} · ${esc(x.last.work_status)}`:''}</p>
-  <div class="progress"><i style="width:${x.pct}%"></i></div><p><b>${x.pct}%</b> done</p></div>`).join('')||'<div class="card muted">No sites</div>'}</div>`}
-function renderRequirements(){$('#tab-requirements').innerHTML=`<h3>Needs</h3>${data.requirements.map(r=>`<div class="card">
- <div class="row" style="justify-content:space-between"><h3>${esc(r.item)}</h3><span class="pill ${r.status}">${r.status}</span></div>
- <p class="meta">${esc(r.profiles?.full_name||'')} · ${esc(r.sites?.name||'')} · Qty ${esc(r.qty||'')}</p><p>${esc(r.note||'')}</p>
- ${isAdmin()&&r.status==='pending'?`<div class="row"><button class="primary" onclick="decideReq('${r.id}','approved')">Approve</button><button class="danger" onclick="decideReq('${r.id}','rejected')">Reject</button></div>`:''}</div>`).join('')||'<div class="card muted">No needs</div>'}`}
-window.decideReq=async(id,status)=>{try{await rest(`/requirements?id=eq.${id}`,{method:'PATCH',body:JSON.stringify({status})});reload('requirements')}catch(e){toast(e.message)}};
-function renderApprovals(){if(!isSuper()){$('#tab-approvals').innerHTML='';return}
- const pe=data.entries.filter(e=>e.approval==='pending'),pa=data.attendance.filter(a=>a.status==='pending');
- $('#tab-approvals').innerHTML=`<h3><img class="ic" src="icons/badge-check.svg" alt="">Approvals</h3><div class="card"><h3>Attendance (${pa.length})</h3>
- ${pa.map(a=>`<p><b>${esc(memberName(a.worker_id))}</b>${idBadge(a.worker_id)} · ${a.mark} · ${a.att_date} ${isAdmin()?`<button class="primary" onclick="decideAttendance('${a.id}','approved')">Approve</button>`:''}</p>`).join('')||'<p class="muted">None</p>'}</div>
- ${pe.length?pe.map(e=>entryCard(e,true)).join(''):'<div class="card muted">No entries pending</div>'}
- <div class="card"><h3>Needs</h3>${data.requirements.filter(r=>r.status==='pending').map(r=>`<p><b>${esc(r.item)}</b> · ${esc(r.qty||'')}</p>`).join('')||'<p class="muted">None</p>'}</div>
- <div class="card"><h3>Members</h3>${data.members.filter(m=>m.status==='pending').map(m=>`<p><b>${esc(m.profiles.full_name)}</b> · ${esc(m.profiles.email)} · ${esc(m.role)}</p>`).join('')||'<p class="muted">None</p>'}</div>`}
+ toast(decision==='approved'?'Approved · stock deducted':'Rejected');reload('log')}catch(e){toast(e.message)}};
+function renderMaterial(){const low=data.materials.filter(m=>Number(m.balance)<=Number(m.low_threshold)).length;
+ $('#tab-material').innerHTML=`<div class="page-head"><h3><img class="ic" src="icons/package.svg" alt="">Material</h3>
+ <span class="meta">${low?low+' low stock':'Stock OK'}</span></div>
+ <div class="card compact"><table><tr><th>Material</th><th>Balance</th><th></th></tr>
+ ${data.materials.map(m=>`<tr><td><b>${esc(m.name)}</b></td><td><b>${m.balance}</b> ${esc(m.unit)}</td><td>${Number(m.balance)<=Number(m.low_threshold)?'<span class="pill low">Low</span>':'<span class="pill approved">OK</span>'}</td></tr>`).join('')||'<tr><td>No material</td></tr>'}</table></div>
+ <div class="page-head sub"><h3><img class="ic" src="icons/clipboard-check.svg" alt="">Needs</h3><span class="meta">${data.requirements.filter(r=>r.status==='pending').length} pending</span></div>
+ ${data.requirements.map(r=>`<div class="card compact"><div class="row between"><b>${esc(r.item)} · ${esc(r.qty||'')}</b><span class="pill ${r.status}">${r.status}</span></div>
+ <p class="meta">${esc(r.profiles?.full_name||'')} · ${esc(r.sites?.name||'')}${r.note?' · '+esc(r.note):''}</p>
+ ${isAdmin()&&r.status==='pending'?`<div class="row"><button class="primary small-btn" onclick="decideReq('${r.id}','approved')">Approve</button><button class="danger small-btn" onclick="decideReq('${r.id}','rejected')">Reject</button></div>`:''}</div>`).join('')||'<div class="card muted">No needs</div>'}`}
+window.decideReq=async(id,status)=>{try{await rest(`/requirements?id=eq.${id}`,{method:'PATCH',body:JSON.stringify({status})});reload('material')}catch(e){toast(e.message)}};
 /* Files temporary distribution */
 function fileRow(f){const targets=f.file_targets||[],done=targets.filter(t=>t.downloaded_at),pending=targets.filter(t=>!t.downloaded_at);
  const mine=targets.find(t=>t.user_id===me.id),erased=f.status==='erased';
  const nm=t=>`${esc(memberName(t.user_id))}${memberEmp(t.user_id)?' (ID '+esc(memberEmp(t.user_id))+')':''}`;
  let action=mine?.downloaded_at?'<button disabled>Downloaded ✓</button>'
   :erased?'<span class="pill rejected">Erased</span>'
-  :mine?`<button class="primary" onclick="downloadFile('${f.id}')">⬇ Download to phone (one-time)</button>`:'';
- return `<div class="card"><div class="row" style="justify-content:space-between"><h3>${esc(f.title)}</h3>
+  :mine?`<button class="primary small-btn" onclick="downloadFile('${f.id}')">Download</button>`:'';
+ return `<div class="card compact"><div class="row between"><h3>${esc(f.title)}</h3>
  <span class="pill ${erased?'approved':'pending'}">${erased?'Erased':'Waiting'}</span></div>
- <p class="meta">${esc(f.sites?.name||'Company')} · ${esc(f.category)} · ${esc(f.file_name)} · ${f.size_bytes?Math.round(f.size_bytes/1024)+' KB':''} · ${f.created_at?.slice(0,10)}${erased?` · erased (${esc(f.erase_reason||'')})`:` · expires ${esc(f.expires_at?.slice(0,10)||'')}`}</p>
- <p class="meta"><b>Downloaded ${done.length}/${targets.length}</b>${done.length?': '+done.map(nm).join(', '):''}</p>
+ <p class="meta">${esc(f.category)} · ${f.size_bytes?Math.round(f.size_bytes/1024)+' KB':''}${erased?' · erased':` · expires ${esc(f.expires_at?.slice(0,10)||'')}`} · <b>${done.length}/${targets.length} downloaded</b></p>
  ${isAdmin()&&pending.length?`<p class="meta"><b>Pending:</b> ${pending.map(nm).join(', ')}</p>`:''}
- <div class="row wrap">${action}${isAdmin()&&!erased?`<button class="danger" onclick="eraseFile('${f.id}')">Erase from cloud now</button>`:''}</div></div>`}
+ <div class="row wrap">${action}${isAdmin()&&!erased?`<button class="danger small-btn" onclick="eraseFile('${f.id}')">Erase</button>`:''}</div></div>`}
 function renderFiles(){const approved=data.members.filter(m=>m.status==='approved'&&m.user_id!==me.id);
- $('#tab-files').innerHTML=`<h3><img class="ic" src="icons/folder-open.svg" alt="">Files</h3>
- ${isAdmin()?`<div class="card"><h3>Upload</h3><div class="grid2">
+ $('#tab-files').innerHTML=`<div class="page-head"><h3><img class="ic" src="icons/folder-open.svg" alt="">Files</h3><span class="meta">${data.files.filter(f=>f.status!=='erased').length} active</span></div>
+ ${isAdmin()?`<details class="card compact upload-box"><summary><img class="ic" src="icons/upload.svg" alt="">Upload file</summary><div class="grid2">
   <label>Title<input id="fileTitle" placeholder="Drawing name"></label>
   <label>Site<select id="fileSite"><option value="">All</option>${data.sites.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select></label>
   <label>Category<select id="fileCat">${['Drawing','BOQ','Safety','Photo','Document'].map(c=>`<option>${c}</option>`).join('')}</select></label>
   <label>File<input id="fileInput" type="file" accept=".pdf,image/*,.doc,.docx,.xls,.xlsx,.dwg"></label>
   <label>Expiry<select id="fileExpiry"><option value="3">3 days</option><option value="7" selected>7 days</option><option value="14">14 days</option><option value="30">30 days</option></select></label></div>
   <p class="meta"><b>Send to</b></p><div class="chips">${approved.map(m=>`<label class="chip"><input type="checkbox" class="file-target" value="${m.user_id}" checked> ${esc(m.profiles.full_name)}${memberEmp(m.user_id)?' · ID '+esc(memberEmp(m.user_id)):''} · ${esc(m.role)}</label>`).join('')||'No members'}</div>
-  <button class="primary" onclick="uploadFile()" style="margin-top:10px">Send</button></div>`:''}
+  <button class="primary" onclick="uploadFile()" style="margin-top:10px">Send</button></details>`:''}
  ${data.files.map(fileRow).join('')||'<div class="card muted">No files</div>'}`}
 window.uploadFile=async()=>{if(PREVIEW)return toast('Preview mode — upload save aavilla');const file=$('#fileInput').files[0];if(!file)return toast('Choose a file first');
  const targets=$$('.file-target:checked').map(x=>x.value);if(!targets.length)return toast('Select target users');
@@ -300,16 +290,12 @@ window.eraseFile=async id=>{try{await fileAction(id,'erase');toast('Erased');rel
 /* Reports + backup */
 function reportText(){const ap=data.entries.filter(e=>e.approval==='approved');
  return `WORKLYRA REPORT — ${company.name}\nDate: ${today()}\n\nWork done (approved ${ap.length})\n${ap.map(e=>`- ${e.sites?.name||''} · ${e.block||''} · ${e.area||''}: ${e.work_done}`).join('\n')||'- None'}\n\nLow stock\n${data.materials.filter(m=>Number(m.balance)<=Number(m.low_threshold)).map(m=>`- ${m.name}: ${m.balance} ${m.unit}`).join('\n')||'- None'}\n\nPending: ${data.entries.filter(e=>e.approval==='pending').length} entries, ${data.requirements.filter(r=>r.status==='pending').length} requirements, ${data.attendance.filter(a=>a.status==='pending').length} attendance`}
-function renderReports(){$('#tab-reports').innerHTML=`<div class="card"><h3>Reports</h3><pre>${esc(reportText())}</pre>
- <div class="row wrap"><button class="primary" onclick="copyReport()">Copy</button><button onclick="window.print()">PDF</button>
- ${isAdmin()?'<button onclick="downloadBackup()"><img class="ic" src="icons/download.svg" alt="">Backup download (JSON)</button>':''}</div>
-</div>`}
 window.copyReport=async()=>{try{await navigator.clipboard.writeText(reportText());toast('Report copied')}catch{toast('Copy not available')}};
 window.downloadBackup=()=>{const blob=new Blob([JSON.stringify({exported_at:new Date().toISOString(),company,...data},null,2)],{type:'application/json'});
  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`worklyra-backup-${today()}.json`;a.click();toast('Backup downloaded')};
 /* Admin */
-function renderAdmin(){if(!isAdmin()){$('#tab-admin').innerHTML='';return}
- $('#tab-admin').innerHTML=`<div class="card"><h3><img class="ic" src="icons/shield-check.svg" alt="">Admin</h3>
+function adminHtml(){if(!isAdmin())return '';
+ return `<div class="card"><h3><img class="ic" src="icons/shield-check.svg" alt="">Admin</h3>
  <p class="meta">Company: <b>${esc(company.name)}</b> · Invite code: <b>${esc(company.invite_code||'')}</b></p>
  <h4>Requests</h4>${data.members.filter(m=>m.status==='pending').map(m=>`<div class="card" style="box-shadow:none"><b>${esc(m.profiles.full_name)}</b>
   <p class="meta">${esc(m.profiles.email)}${memberEmp(m.user_id)?' · ID '+esc(memberEmp(m.user_id)):''}</p>
@@ -324,28 +310,22 @@ function renderAdmin(){if(!isAdmin()){$('#tab-admin').innerHTML='';return}
  <label>Material<input id="newMat" placeholder="Tube Light 20W"></label><label>Unit<input id="newMatUnit" value="Nos"></label>
  <label>Opening balance<input id="newMatBal" type="number" value="0"></label><label>Low below<input id="newMatLow" type="number" value="10"></label></div>
  <button class="primary" onclick="addMaterial()">Add material</button></div>`}
-window.approveMember=async id=>{try{await rest(`/memberships?id=eq.${id}`,{method:'PATCH',body:JSON.stringify({status:'approved',role:$('#role-'+id).value,approved_by:me.id,approved_at:new Date().toISOString()})});toast('Member approved');reload('admin')}catch(e){toast(e.message)}};
-window.rejectMember=async id=>{try{await rest(`/memberships?id=eq.${id}`,{method:'PATCH',body:JSON.stringify({status:'rejected'})});reload('admin')}catch(e){toast(e.message)}};
-window.addSite=async()=>{try{await rest('/sites',{method:'POST',body:JSON.stringify({company_id:company.id,name:$('#newSite').value.trim(),location:$('#newSiteLoc').value.trim()})});toast('Site added');reload('admin')}catch(e){toast(e.message)}};
-window.addMaterial=async()=>{try{await rest('/materials',{method:'POST',body:JSON.stringify({company_id:company.id,name:$('#newMat').value.trim(),unit:$('#newMatUnit').value||'Nos',balance:Number($('#newMatBal').value||0),low_threshold:Number($('#newMatLow').value||0)})});toast('Material added');reload('admin')}catch(e){toast(e.message)}};
+window.approveMember=async id=>{try{await rest(`/memberships?id=eq.${id}`,{method:'PATCH',body:JSON.stringify({status:'approved',role:$('#role-'+id).value,approved_by:me.id,approved_at:new Date().toISOString()})});toast('Member approved');reload('settings')}catch(e){toast(e.message)}};
+window.rejectMember=async id=>{try{await rest(`/memberships?id=eq.${id}`,{method:'PATCH',body:JSON.stringify({status:'rejected'})});reload('settings')}catch(e){toast(e.message)}};
+window.addSite=async()=>{try{await rest('/sites',{method:'POST',body:JSON.stringify({company_id:company.id,name:$('#newSite').value.trim(),location:$('#newSiteLoc').value.trim()})});toast('Site added');reload('settings')}catch(e){toast(e.message)}};
+window.addMaterial=async()=>{try{await rest('/materials',{method:'POST',body:JSON.stringify({company_id:company.id,name:$('#newMat').value.trim(),unit:$('#newMatUnit').value||'Nos',balance:Number($('#newMatBal').value||0),low_threshold:Number($('#newMatLow').value||0)})});toast('Material added');reload('material')}catch(e){toast(e.message)}};
 
 /* Settings */
 function renderSettings(){
  const dark=document.body.classList.contains('dark');
- $('#tab-settings').innerHTML=`<h3><img class="ic" src="icons/settings.svg" alt="">Settings</h3>
- <div class="card"><h3>Profile</h3>
-  <div class="setting-row"><span>Name</span><b>${esc(me.full_name||'—')}</b></div>
+ $('#tab-settings').innerHTML=`<div class="page-head"><h3><img class="ic" src="icons/settings.svg" alt="">Settings</h3><span class="meta">${esc(role())}</span></div>
+ <div class="card compact">
+  <div class="setting-row"><span>Name</span><b>${esc(me.full_name||'—')}${me.employee_id?' · ID '+esc(me.employee_id):''}</b></div>
   <div class="setting-row"><span>Email</span><b>${esc(me.email||'—')}</b></div>
-  <div class="setting-row"><span>ID</span><b>${esc(me.employee_id||'—')}</b></div>
-  <div class="setting-row"><span>Role</span><b>${esc(role())}</b></div>
-  <div class="setting-row"><span>Company</span><b>${esc(company.name||'—')}</b></div></div>
- <div class="card"><h3>Appearance</h3>
-  <div class="setting-row"><span>Dark mode</span><button class="${dark?'primary':''}" onclick="toggleTheme()">${dark?'On':'Off'}</button></div></div>
- <div class="card"><h3><img class="ic" src="icons/folder-open.svg" alt="">Files</h3>
-  <div class="setting-row"><span>${data.files.length} files</span><button onclick="switchTab('files')">Open</button></div></div>
- <div class="card"><h3>Privacy & Security</h3>
-  <p class="meta">Admin approval · Files erase after download</p>
-  <button onclick="resetPassword()">Reset password</button></div>
+  <div class="setting-row"><span>Company</span><b>${esc(company.name||'—')}</b></div>
+  <div class="setting-row"><span>Dark mode</span><button class="small-btn ${dark?'primary':''}" onclick="toggleTheme()">${dark?'On':'Off'}</button></div>
+  <div class="setting-row"><span>Privacy & security</span><button class="small-btn" onclick="resetPassword()">Reset password</button></div></div>
+ ${adminHtml()}
  <button class="danger big logout-bottom" onclick="logout()"><img class="ic ic-white" src="icons/log-out.svg" alt="">Logout</button>`;
 }
 window.toggleTheme=()=>{const dark=document.body.classList.toggle('dark');localStorage.setItem('worklyra_theme',dark?'dark':'light');renderSettings()};

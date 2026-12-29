@@ -100,32 +100,18 @@
 <div id="appView" class="hidden">
  <header class="topbar">
   <div class="brand small"><div class="logo" aria-label="Worklyra logo"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="24" fill="#0f2a3d"/><path d="M18 28l12 44 14-30 12 30" fill="none" stroke="#ffffff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><path d="M56 72L74 28" fill="none" stroke="#f59e0b" stroke-width="10" stroke-linecap="round"/><circle cx="80" cy="24" r="5" fill="#f59e0b"/></svg></div><div class="brand-text"><b>Worklyra</b><span id="siteLine">Site</span><span id="companyLine"></span></div></div>
-  <div class="userbox"><div><b id="userName"></b><span id="userRole"></span></div></div>
+  <span class="preview-chip" title="Preview mode · Sample data">Preview</span>
+  <button id="newEntryBtn" class="primary entry-btn"><img class="ic ic-white" src="icons/plus.svg" alt="" aria-hidden="true">Entry</button>
  </header>
  <main>
-  <div class="preview-banner"><b>Preview mode</b><span>Sample data · Login setup tomorrow</span></div>
-  <section class="hero"><div><p class="eyebrow" id="todayLine"></p><h2>Today</h2><p id="heroSub" class="muted"></p></div>
-  <button id="newEntryBtn" class="primary"><img class="ic ic-white" src="icons/plus.svg" alt="" aria-hidden="true">Entry</button></section>
-  <section class="stats" id="stats"></section>
-  <nav class="tabs" id="tabs">
-   <button data-tab="attendance"><img class="ic" src="icons/calendar-check.svg" alt="" aria-hidden="true">Attendance</button><button data-tab="log" class="active"><img class="ic" src="icons/clipboard-list.svg" alt="" aria-hidden="true">Log</button>
-   <button data-tab="material"><img class="ic" src="icons/package.svg" alt="" aria-hidden="true">Material</button><button data-tab="status"><img class="ic" src="icons/activity.svg" alt="" aria-hidden="true">Status</button>
-   <button data-tab="requirements"><img class="ic" src="icons/clipboard-check.svg" alt="" aria-hidden="true">Needs</button><button data-tab="approvals"><img class="ic" src="icons/badge-check.svg" alt="" aria-hidden="true">Approvals <span id="approvalBadge" class="badge"></span></button>
-   <button data-tab="files"><img class="ic" src="icons/folder-open.svg" alt="" aria-hidden="true">Files</button><button data-tab="reports"><img class="ic" src="icons/chart-column.svg" alt="" aria-hidden="true">Reports</button><button data-tab="admin"><img class="ic" src="icons/shield-check.svg" alt="" aria-hidden="true">Admin</button><button data-tab="settings"><img class="ic" src="icons/settings.svg" alt="" aria-hidden="true">Settings</button>
-  </nav>
   <div class="slides" id="slides"><div class="slides-track" id="slidesTrack">
-   <section id="tab-attendance" class="tabpage" data-page="attendance"></section>
-   <section id="tab-log" class="tabpage" data-page="log"></section>
-   <section id="tab-material" class="tabpage" data-page="material"></section>
-   <section id="tab-status" class="tabpage" data-page="status"></section>
-   <section id="tab-requirements" class="tabpage" data-page="requirements"></section>
-   <section id="tab-approvals" class="tabpage" data-page="approvals"></section>
-   <section id="tab-files" class="tabpage" data-page="files"></section>
-   <section id="tab-reports" class="tabpage" data-page="reports"></section>
-   <section id="tab-admin" class="tabpage" data-page="admin"></section>
-   <section id="tab-settings" class="tabpage" data-page="settings"></section>
-  </div><button class="slide-arrow left" id="prevSlide">‹</button><button class="slide-arrow right" id="nextSlide">›</button></div>
-  <div class="slide-dots" id="slideDots"></div>
+   <section id="tab-attendance" class="tabpage" data-page="attendance" aria-label="Attendance"></section>
+   <section id="tab-log" class="tabpage" data-page="log" aria-label="Log"></section>
+   <section id="tab-material" class="tabpage" data-page="material" aria-label="Material"></section>
+   <section id="tab-files" class="tabpage" data-page="files" aria-label="Files"></section>
+   <section id="tab-settings" class="tabpage" data-page="settings" aria-label="Settings"></section>
+  </div></div>
+  <div class="slide-bar"><span class="slide-label" id="slideLabel">Attendance</span><div class="slide-dots" id="slideDots" aria-hidden="true"></div><span class="slide-hint">Swipe</span></div>
  </main>
 </div>
 
