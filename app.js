@@ -7,7 +7,7 @@ let me=null,company=null,membership=null,data={sites:[],materials:[],entries:[],
 let theme=localStorage.getItem('worklyra_theme')||'light';document.body.classList.toggle('dark',theme==='dark');
 let currentPage='log',calCursor=new Date(),selectedDate=today(),calPersonId='';
 const role=()=>membership?.role||'viewer',isAdmin=()=>role()==='admin',isSuper=()=>['admin','supervisor'].includes(role()),canEdit=()=>['admin','supervisor','worker'].includes(role());
-function toast(m){const t=$('#toast');t.textContent=m;t.classList.remove('hidden');setTimeout(()=>t.classList.add('hidden'),3200)}
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.remove('hidden');setTimeout(()=>t.classList.add('hidden'),6500)}
 async function api(path,opts={},base='/rest/v1'){
  if(!SB||!ANON)throw new Error('Setup pending');
  const r=await fetch(SB+base+path,{...opts,headers:{apikey:ANON,Authorization:'Bearer '+(session?.access_token||ANON),'Content-Type':'application/json',...(opts.headers||{})}});
@@ -64,18 +64,19 @@ async function boot(){
 }
 $('#authForm').addEventListener('submit',async e=>{
  e.preventDefault();const f=new FormData(e.target);
- try{const s=await auth('/token?grant_type=password',{method:'POST',body:JSON.stringify({email:f.get('email'),password:f.get('password')})});
+ try{const s=await auth('/token?grant_type=password',{method:'POST',body:JSON.stringify({email:String(f.get('email')||'').trim().toLowerCase(),password:f.get('password')})});
   saveSession(s);await ensureProfile(f.get('name'),f.get('employeeId'));toast('Welcome');boot();
  }catch(err){toast(err.message)}
 });
 $('#signupBtn').onclick=async()=>{
- const f=new FormData($('#authForm'));
- if(!f.get('email')||!f.get('password'))return toast('Email + password enter cheyyu');
- try{const s=await auth('/signup',{method:'POST',body:JSON.stringify({email:f.get('email'),password:f.get('password'),
-   data:{full_name:f.get('name')||'',employee_id:f.get('employeeId')||''}})});
-  if(s.access_token){saveSession(s);await ensureProfile(f.get('name'),f.get('employeeId'));boot()}
-  else toast('Account created. Email confirm cheythu login cheyyu.');
- }catch(err){toast(err.message)}
+ const f=new FormData($('#authForm')),email=String(f.get('email')||'').trim().toLowerCase(),password=String(f.get('password')||'');
+ if(!email||!password)return toast('Email + password enter cheyyu');
+ if(password.length<6)return toast('Password minimum 6 characters venam');
+ try{const s=await auth('/signup',{method:'POST',body:JSON.stringify({email,password,
+   data:{full_name:String(f.get('name')||'').trim(),employee_id:String(f.get('employeeId')||'').trim()}})});
+  if(s.access_token){saveSession(s);await ensureProfile(f.get('name'),f.get('employeeId'));toast('Account ready');boot()}
+  else toast('Account created. Email-il confirmation link vannittundu, athu open cheythu login cheyyu.');
+ }catch(err){toast(/rate limit/i.test(err.message)?'Email limit kazhinju. Kurach kazhinju try cheyyu, allenkil admin Supabase-il Confirm email OFF cheyyanam.':err.message)}
 };
 async function logout(){try{await auth('/logout',{method:'POST'})}catch{}saveSession(null);me=company=membership=null;show('loginView')}
 $('#setupLogout').onclick=logout;$('#refreshSetup').onclick=boot;
