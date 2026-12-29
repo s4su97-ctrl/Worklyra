@@ -47,7 +47,7 @@ async function loadData(){
 const memberName=id=>data.members.find(m=>m.user_id===id)?.profiles?.full_name||'';
 const memberEmp=id=>data.members.find(m=>m.user_id===id)?.employee_id||data.members.find(m=>m.user_id===id)?.profiles?.employee_id||'';
 const idBadge=id=>memberEmp(id)?` <span class="pill">ID ${esc(memberEmp(id))}</span>`:'';
-function show(view){['loginView','setupView','appView'].forEach(v=>$('#'+v).classList.toggle('hidden',v!==view))}
+function show(view){['loginView','signupView','setupView','appView'].forEach(v=>$('#'+v).classList.toggle('hidden',v!==view))}
 async function boot(){
  if(!SB||!ANON){$('#setupNotice').classList.remove('hidden');show('loginView');return}
  if(!session){show('loginView');return}
@@ -65,19 +65,22 @@ async function boot(){
 $('#authForm').addEventListener('submit',async e=>{
  e.preventDefault();const f=new FormData(e.target);
  try{const s=await auth('/token?grant_type=password',{method:'POST',body:JSON.stringify({email:String(f.get('email')||'').trim().toLowerCase(),password:f.get('password')})});
-  saveSession(s);await ensureProfile(f.get('name'),f.get('employeeId'));toast('Welcome');boot();
+  saveSession(s);await ensureProfile();toast('Welcome');boot();
  }catch(err){toast(err.message)}
 });
-$('#signupBtn').onclick=async()=>{
- const f=new FormData($('#authForm')),email=String(f.get('email')||'').trim().toLowerCase(),password=String(f.get('password')||'');
+$('#openSignup').onclick=()=>show('signupView');
+$('#backToLogin').onclick=()=>show('loginView');
+$('#signupForm').addEventListener('submit',async e=>{
+ e.preventDefault();
+ const f=new FormData(e.target),email=String(f.get('email')||'').trim().toLowerCase(),password=String(f.get('password')||'');
  if(!email||!password)return toast('Email + password enter cheyyu');
  if(password.length<6)return toast('Password minimum 6 characters venam');
  try{const s=await auth('/signup',{method:'POST',body:JSON.stringify({email,password,
    data:{full_name:String(f.get('name')||'').trim(),employee_id:String(f.get('employeeId')||'').trim()}})});
   if(s.access_token){saveSession(s);await ensureProfile(f.get('name'),f.get('employeeId'));toast('Account ready');boot()}
-  else toast('Account created. Email-il confirmation link vannittundu, athu open cheythu login cheyyu.');
+  else{toast('Account created. Email-il confirmation link vannittundu, athu open cheythu login cheyyu.');show('loginView')}
  }catch(err){toast(/rate limit/i.test(err.message)?'Email limit kazhinju. Kurach kazhinju try cheyyu, allenkil admin Supabase-il Confirm email OFF cheyyanam.':err.message)}
-};
+});
 async function logout(){try{await auth('/logout',{method:'POST'})}catch{}saveSession(null);me=company=membership=null;show('loginView')}
 $('#setupLogout').onclick=logout;$('#refreshSetup').onclick=boot;
 $('#createCompanyForm').addEventListener('submit',async e=>{

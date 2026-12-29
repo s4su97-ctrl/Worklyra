@@ -9,12 +9,22 @@
  <div class="brand"><div class="logo" aria-label="Worklyra logo"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="24" fill="#0f2a3d"/><path d="M18 28l12 44 14-30 12 30" fill="none" stroke="#ffffff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><path d="M56 72L74 28" fill="none" stroke="#f59e0b" stroke-width="10" stroke-linecap="round"/><circle cx="80" cy="24" r="5" fill="#f59e0b"/></svg></div><div><h1>Worklyra</h1><p>Site work, simply managed</p></div></div>
  <div id="setupNotice" class="demo-box hidden"><b>Setup pending</b></div>
  <form id="authForm">
-  <label>Your name<input name="name" placeholder="Full name" autocomplete="name"></label>
   <label>Email<input name="email" type="email" required placeholder="you@company.com" autocomplete="email"></label>
-  <label>Password<input name="password" type="password" required minlength="6" placeholder="Your password" autocomplete="current-password"></label>
+  <label>Password<input name="password" type="password" required placeholder="Your password" autocomplete="current-password"></label>
+  <button class="primary big" type="submit">Login</button>
+  <button class="big" type="button" id="openSignup">Create account</button>
+ </form>
+</section></div>
+
+<div id="signupView" class="login-wrap hidden"><section class="login-card">
+ <div class="brand"><div class="logo" aria-label="Worklyra logo"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="24" fill="#0f2a3d"/><path d="M18 28l12 44 14-30 12 30" fill="none" stroke="#ffffff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><path d="M56 72L74 28" fill="none" stroke="#f59e0b" stroke-width="10" stroke-linecap="round"/><circle cx="80" cy="24" r="5" fill="#f59e0b"/></svg></div><div><h1>Create account</h1><p>Worklyra</p></div></div>
+ <form id="signupForm">
+  <label>Your name<input name="name" required placeholder="Full name" autocomplete="name"></label>
+  <label>Email<input name="email" type="email" required placeholder="you@company.com" autocomplete="email"></label>
+  <label>Password<input name="password" type="password" required minlength="6" placeholder="Minimum 6 characters" autocomplete="new-password"></label>
   <label>ID <span class="tiny">(optional)</span><input name="employeeId" placeholder="Member ID"></label>
-  <div class="row wrap"><button class="primary big" type="submit">Login</button>
-  <button class="big" type="button" id="signupBtn">Create account</button></div>
+  <button class="primary big" type="submit">Create account</button>
+  <button class="big" type="button" id="backToLogin">Back to login</button>
  </form>
 </section></div>
 
