@@ -63,9 +63,9 @@ function loadDemo(){
  membership={id:'demo-m1',user_id:me.id,role:'admin',status:'approved',employee_id:'29491'};
  const members=[
   {id:'demo-m1',user_id:'demo-admin',role:'admin',status:'approved',employee_id:'29491',profiles:{full_name:'Shameem KC',email:'preview@worklyra.local',employee_id:'29491'}},
-  {id:'demo-m2',user_id:'demo-w1',role:'supervisor',status:'approved',employee_id:'1002',profiles:{full_name:'Arun Kumar',email:'arun@demo.local',employee_id:'1002'}},
-  {id:'demo-m3',user_id:'demo-w2',role:'worker',status:'approved',employee_id:'1003',profiles:{full_name:'Nimal Raj',email:'nimal@demo.local',employee_id:'1003'}},
-  {id:'demo-m4',user_id:'demo-w3',role:'worker',status:'approved',employee_id:'1004',profiles:{full_name:'Sourav Das',email:'sourav@demo.local',employee_id:'1004'}},
+  {id:'demo-m2',user_id:'demo-w1',role:'supervisor',status:'approved',employee_id:'1002',profiles:{full_name:'Arun Kumar',email:'arun@demo.local',employee_id:'1002',job_role:'Supervisor',trade:'Electrical',experience_years:'5-10 years',work_knowledge:'Good',skills:['Wiring','DB work','Testing'],tools_known:['Multimeter','Drill machine'],safety_knowledge:'Good',preferred_work:'Supervision'}},
+  {id:'demo-m3',user_id:'demo-w2',role:'worker',status:'approved',employee_id:'1003',profiles:{full_name:'Nimal Raj',email:'nimal@demo.local',employee_id:'1003',job_role:'Labour',trade:'Electrical',experience_years:'1-3 years',work_knowledge:'Basic',skills:['Light fixing','Conduit laying','Helper work'],tools_known:['Drill machine','Ladder'],safety_knowledge:'Basic',preferred_work:'Light fixing'}},
+  {id:'demo-m4',user_id:'demo-w3',role:'worker',status:'approved',employee_id:'1004',profiles:{full_name:'Sourav Das',email:'sourav@demo.local',employee_id:'1004',job_role:'Labour',trade:'Civil',experience_years:'3-5 years',work_knowledge:'Good',skills:['Plastering','Block work','Tiling'],tools_known:['Cutting machine','Scaffold'],safety_knowledge:'Good',preferred_work:'Plastering'}},
   {id:'demo-m5',user_id:'demo-w4',role:'worker',status:'pending',employee_id:'1005',profiles:{full_name:'New Worker',email:'new@demo.local',employee_id:'1005'}}];
  const sites=[{id:'demo-site1',name:'GMC Kasaragod',location:'Kasaragod'},{id:'demo-site2',name:'Teachers Quarters',location:'Kasaragod'}];
  const attendance=[];
@@ -354,6 +354,17 @@ window.rejectMember=async id=>{try{await rest(`/memberships?id=eq.${id}`,{method
 window.addSite=async()=>{try{await rest('/sites',{method:'POST',body:JSON.stringify({company_id:company.id,name:$('#newSite').value.trim(),location:$('#newSiteLoc').value.trim()})});toast('Site added');reload('settings')}catch(e){toast(e.message)}};
 window.addMaterial=async()=>{try{await rest('/materials',{method:'POST',body:JSON.stringify({company_id:company.id,name:$('#newMat').value.trim(),unit:$('#newMatUnit').value||'Nos',balance:Number($('#newMatBal').value||0),low_threshold:Number($('#newMatLow').value||0)})});toast('Material added');reload('material')}catch(e){toast(e.message)}};
 
+
+/* Member assessment: Supervisor+ view team profiles to assign work; Labour own only */
+function assessmentHtml(){
+ const list=isSuper()?data.members.filter(m=>m.status==='approved'):data.members.filter(m=>m.user_id===me.id);
+ if(!list.length)return '';
+ return `<div class="card compact"><h3><img class="ic" src="icons/clipboard-check.svg" alt="">Member assessment</h3>
+ <p class="meta">${isSuper()?'Assign work by skill / experience':'Your profile'}</p>
+ ${list.map(m=>{const p=m.profiles||{};return `<details class="assess-item"><summary><b>${esc(p.full_name||'Member')}</b> <span class="pill">${esc(p.job_role||m.role)}</span> <span class="meta">${esc(p.trade||'')} · ${esc(p.experience_years||'')}</span></summary>
+ <p class="line"><span class="pill">ID ${esc(memberEmp(m.user_id)||'—')}</span> <span class="pill">${esc(p.work_knowledge||'Knowledge —')}</span> <span class="pill">Safety ${esc(p.safety_knowledge||'—')}</span></p>
+ <p class="meta">Skills: ${esc((p.skills||[]).join(', ')||'—')}<br>Tools: ${esc((p.tools_known||[]).join(', ')||'—')}<br>Preferred: ${esc(p.preferred_work||'—')}</p></details>`}).join('')}</div>`;
+}
 /* Settings */
 function renderSettings(){
  const dark=document.body.classList.contains('dark');
@@ -366,6 +377,7 @@ function renderSettings(){
   <div class="setting-row"><span>Basic details</span><button class="small-btn" onclick="openOnboarding(true)">View</button></div>
   <div class="setting-row"><span>Dark mode</span><button class="small-btn ${dark?'primary':''}" onclick="toggleTheme()">${dark?'On':'Off'}</button></div>
   <div class="setting-row"><span>Privacy & security</span><button class="small-btn" onclick="resetPassword()">Reset password</button></div></div>
+ ${assessmentHtml()}
  ${adminHtml()}
  <button class="danger big logout-bottom" onclick="logout()"><img class="ic ic-white" src="icons/log-out.svg" alt="">Logout</button>`;
 }
@@ -376,10 +388,21 @@ window.resetPassword=async()=>{try{await auth('/recover',{method:'POST',body:JSO
 /* Onboarding: basic details once after first login */
 const ONB_ROLES=['PM','Engineer','Site Engineer','Supervisor','Labour'];
 const ONB_TRADES=['Civil','Mechanical','Electrical','Plumbing','HVAC / MEP','Finishing','Safety','General'];
-const onbState={role:'Site Engineer',trade:'General'};
+const onbState={role:'Site Engineer',trade:'General',experience:'1-3 years',knowledge:'Basic',safety:'Basic',preferred:'',skills:new Set(),tools:new Set()};
+const ONB_EXP=['Fresher','0-1 years','1-3 years','3-5 years','5-10 years','10+ years'];
+const ONB_LEVEL=['No knowledge','Basic','Good','Expert'];
+const ONB_SKILLS=['Helper work','Concreting','Block work','Plastering','Tiling','Painting','Welding','Fabrication','Wiring','DB work','Light fixing','Pipe fitting','Duct work','AC work','Carpentry','Supervision','Measurement'];
+const ONB_TOOLS=['Drill machine','Hammer drill','Angle grinder','Welding machine','Multimeter','Ladder','Scaffold','Crane / hydra','JCB','Concrete mixer','Pipe cutter','Hand tools'];
+const ONB_PREF=['Helper work','Civil work','Electrical work','Plumbing work','Mechanical work','Finishing work','Supervision','Any work'];
 function renderOnbChips(){
  const mk=(id,items,key)=>{const box=$(id);box.innerHTML='';items.forEach(x=>{const b=document.createElement('button');b.type='button';b.className='opt-chip'+(onbState[key]===x?' selected':'');b.textContent=x;b.onclick=()=>{onbState[key]=x;renderOnbChips()};box.append(b)})};
  mk('#onbRoleChips',ONB_ROLES,'role');mk('#onbTradeChips',ONB_TRADES,'trade');
+ mk('#onbExpChips',ONB_EXP,'experience');mk('#onbKnowChips',ONB_LEVEL,'knowledge');mk('#onbSafetyChips',ONB_LEVEL,'safety');
+ const multi=(id,items,set,customId)=>{const box=$(id);box.innerHTML='';items.forEach(x=>{const b=document.createElement('button');b.type='button';b.className='opt-chip'+(set.has(x)?' selected':'');b.textContent=x;b.onclick=()=>{set.has(x)?set.delete(x):set.add(x);renderOnbChips()};box.append(b)});
+  const o=document.createElement('button');o.type='button';o.className='opt-chip other'+(set.has('Other')?' selected':'');o.textContent='Other';o.onclick=()=>{set.has('Other')?set.delete('Other'):set.add('Other');$(customId).classList.toggle('hidden',!set.has('Other'));renderOnbChips()};box.append(o)};
+ multi('#onbSkillChips',ONB_SKILLS,onbState.skills,'#onbSkillCustom');
+ multi('#onbToolChips',ONB_TOOLS,onbState.tools,'#onbToolCustom');
+ const pref=$('#onbPrefChips');pref.innerHTML='';[...ONB_PREF,'Other'].forEach(x=>{const b=document.createElement('button');b.type='button';b.className='opt-chip'+(onbState.preferred===x?' selected':'')+(x==='Other'?' other':'');b.textContent=x;b.onclick=()=>{onbState.preferred=x;$('#onbPrefCustom').classList.toggle('hidden',x!=='Other');renderOnbChips()};pref.append(b)});
 }
 window.openOnboarding=(fromSettings=false)=>{
  const saved=PREVIEW?JSON.parse(localStorage.getItem('worklyra_onboarding')||'{}'):{};
@@ -388,6 +411,10 @@ window.openOnboarding=(fromSettings=false)=>{
  f.site.value=saved.site||me?.site_name||data.sites[0]?.name||'';f.employeeId.value=saved.employeeId||me?.employee_id||'';
  f.phone.value=saved.phone||me?.phone||'';
  onbState.role=saved.role||me?.job_role||'Site Engineer';onbState.trade=saved.trade||me?.trade||'General';
+ onbState.experience=saved.experience||me?.experience_years||'1-3 years';onbState.knowledge=saved.knowledge||me?.work_knowledge||'Basic';
+ onbState.safety=saved.safety||me?.safety_knowledge||'Basic';onbState.preferred=saved.preferred||me?.preferred_work||'';
+ onbState.skills=new Set(saved.skills||me?.skills||[]);onbState.tools=new Set(saved.tools||me?.tools_known||[]);
+ f.inviteCode.value=saved.inviteCode||me?.company_invite_code||'';
  renderOnbChips();$('#onboardingBack').classList.toggle('hidden',!fromSettings);show('onboardingView');
 };
 $('#onboardingBack').onclick=()=>show('appView');
@@ -395,17 +422,23 @@ $('#onboardingForm').addEventListener('submit',async e=>{
  e.preventDefault();const f=new FormData(e.target);
  const details={name:String(f.get('name')||'').trim(),role:onbState.role,trade:onbState.trade,
   company:String(f.get('company')||'').trim(),site:String(f.get('site')||'').trim(),
-  employeeId:String(f.get('employeeId')||'').trim(),phone:String(f.get('phone')||'').trim()};
+  employeeId:String(f.get('employeeId')||'').trim(),phone:String(f.get('phone')||'').trim(),
+  inviteCode:String(f.get('inviteCode')||'').trim().toUpperCase(),experience:onbState.experience,knowledge:onbState.knowledge,
+  safety:onbState.safety,preferred:onbState.preferred==='Other'?$('#onbPrefCustom').value.trim():onbState.preferred,
+  skills:[...onbState.skills].filter(x=>x!=='Other').concat(onbState.skills.has('Other')&&$('#onbSkillCustom').value.trim()?[$('#onbSkillCustom').value.trim()]:[]),
+  tools:[...onbState.tools].filter(x=>x!=='Other').concat(onbState.tools.has('Other')&&$('#onbToolCustom').value.trim()?[$('#onbToolCustom').value.trim()]:[])};
  if(!details.name)return toast('Name enter cheyyu');
  if(PREVIEW){localStorage.setItem('worklyra_onboarding',JSON.stringify(details));
-  Object.assign(me,{full_name:details.name,job_role:details.role,trade:details.trade,company_name:details.company,site_name:details.site,employee_id:details.employeeId,phone:details.phone,onboarding_completed:true});
+  Object.assign(me,{full_name:details.name,job_role:details.role,trade:details.trade,company_name:details.company,site_name:details.site,employee_id:details.employeeId,phone:details.phone,company_invite_code:details.inviteCode,experience_years:details.experience,work_knowledge:details.knowledge,skills:details.skills,tools_known:details.tools,safety_knowledge:details.safety,preferred_work:details.preferred,onboarding_completed:true});
   toast('Basic details saved');renderApp();show('appView');switchTab('settings');return}
  try{
   await rest(`/profiles?id=eq.${me.id}`,{method:'PATCH',body:JSON.stringify({
    full_name:details.name,employee_id:details.employeeId||null,phone:details.phone||null,
    job_role:details.role,trade:details.trade,company_name:details.company||null,site_name:details.site||null,
+   company_invite_code:details.inviteCode||null,experience_years:details.experience,work_knowledge:details.knowledge,
+   skills:details.skills,tools_known:details.tools,safety_knowledge:details.safety,preferred_work:details.preferred||null,
    onboarding_completed:true,onboarding_completed_at:new Date().toISOString()})});
-  Object.assign(me,{full_name:details.name,employee_id:details.employeeId,phone:details.phone,job_role:details.role,trade:details.trade,company_name:details.company,site_name:details.site,onboarding_completed:true});
+  Object.assign(me,{full_name:details.name,employee_id:details.employeeId,phone:details.phone,job_role:details.role,trade:details.trade,company_name:details.company,site_name:details.site,company_invite_code:details.inviteCode,experience_years:details.experience,work_knowledge:details.knowledge,skills:details.skills,tools_known:details.tools,safety_knowledge:details.safety,preferred_work:details.preferred,onboarding_completed:true});
   toast('Basic details saved');boot();
  }catch(err){toast(/onboarding|job_role|trade|phone|company_name|site_name|column/i.test(err.message)?'Database setup pending: onboarding.sql Supabase SQL Editor-il run cheyyu':err.message)}
 });
@@ -516,5 +549,5 @@ $('#entryForm').addEventListener('submit',async e=>{e.preventDefault();const f=n
   for(const item of needs)await rest('/requirements',{method:'POST',body:JSON.stringify({company_id:company.id,site_id:f.get('site'),requested_by:me.id,entry_id:entry.id,item,qty:$('#needQty').value.trim(),note:`From ${entryState.trade} daily entry`,status:'pending'})});
   $('#entryDialog').close();toast('Entry submitted for admin approval');reload('log');
  }catch(err){toast(err.message)}});
-if('serviceWorker' in navigator&&location.protocol.startsWith('http')){let refreshing=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(refreshing||sessionStorage.getItem('worklyra_sw16'))return;refreshing=true;sessionStorage.setItem('worklyra_sw16','1');location.reload()});navigator.serviceWorker.register('sw.js?v=16',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{})}
+if('serviceWorker' in navigator&&location.protocol.startsWith('http')){let refreshing=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(refreshing||sessionStorage.getItem('worklyra_sw17'))return;refreshing=true;sessionStorage.setItem('worklyra_sw17','1');location.reload()});navigator.serviceWorker.register('sw.js?v=17',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{})}
 boot();

@@ -5,6 +5,13 @@ alter table public.profiles
   add column if not exists trade text,
   add column if not exists company_name text,
   add column if not exists site_name text,
+  add column if not exists company_invite_code text,
+  add column if not exists experience_years text,
+  add column if not exists work_knowledge text,
+  add column if not exists skills text[] not null default '{}',
+  add column if not exists tools_known text[] not null default '{}',
+  add column if not exists safety_knowledge text,
+  add column if not exists preferred_work text,
   add column if not exists onboarding_completed boolean not null default false,
   add column if not exists onboarding_completed_at timestamptz;
 
@@ -30,3 +37,13 @@ create policy profiles_own on public.profiles
 
 grant select, insert, update on public.profiles to authenticated;
 revoke all on public.profiles from anon;
+
+-- Supervisor+ can view member assessment profiles in same company; labour own only (profiles_own above).
+drop policy if exists profiles_company_read on public.profiles;
+create policy profiles_company_read on public.profiles for select
+  using (id = auth.uid() or exists (
+    select 1 from public.memberships mine
+    join public.memberships theirs on theirs.company_id = mine.company_id
+    where mine.user_id = auth.uid() and mine.status='approved'
+      and mine.role in ('admin','supervisor')
+      and theirs.user_id = profiles.id and theirs.status='approved'));

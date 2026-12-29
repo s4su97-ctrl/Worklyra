@@ -279,3 +279,8 @@ body.dark .field-label{color:#b9cdd8}
 body.dark .opt-chip{background:#0f2233;border-color:#2b4a61;color:#dbe9f1}
 body.dark .opt-chip.selected{background:#0f766e;border-color:#0f766e;color:#fff}
 @media(max-width:720px){#entryForm{padding:16px 14px}.grid2{grid-template-columns:1fr 1fr;gap:9px}.opt-chip{padding:8px 11px;font-size:13px}}
+
+.assess-item{border-top:1px solid #e5edf1;padding:10px 0}
+.assess-item summary{cursor:pointer;list-style:none}
+.assess-item summary::-webkit-details-marker{display:none}
+body.dark .assess-item{border-color:#244154}

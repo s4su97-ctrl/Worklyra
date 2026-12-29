@@ -25,6 +25,13 @@ create table profiles (
   trade text check (trade in ('Civil','Mechanical','Electrical','Plumbing','HVAC / MEP','Finishing','Safety','General')),
   company_name text,
   site_name text,
+  company_invite_code text,
+  experience_years text,
+  work_knowledge text,
+  skills text[] not null default '{}',
+  tools_known text[] not null default '{}',
+  safety_knowledge text,
+  preferred_work text,
   onboarding_completed boolean not null default false,
   onboarding_completed_at timestamptz,
   created_at timestamptz default now()

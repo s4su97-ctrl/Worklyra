@@ -3,7 +3,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0f2a3d"><title>Worklyra</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Crect%20width%3D%22100%22%20height%3D%22100%22%20rx%3D%2224%22%20fill%3D%22%230f2a3d%22%2F%3E%3Cpath%20d%3D%22M18%2028l12%2044%2014-30%2012%2030%22%20fill%3D%22none%22%20stroke%3D%22%23ffffff%22%20stroke-width%3D%2210%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3Cpath%20d%3D%22M56%2072L74%2028%22%20fill%3D%22none%22%20stroke%3D%22%23f59e0b%22%20stroke-width%3D%2210%22%20stroke-linecap%3D%22round%22%2F%3E%3Ccircle%20cx%3D%2280%22%20cy%3D%2224%22%20r%3D%225%22%20fill%3D%22%23f59e0b%22%2F%3E%3C%2Fsvg%3E">
-<link rel="manifest" href="manifest.webmanifest?v=16"><link rel="stylesheet" href="styles.css?v=16">
+<link rel="manifest" href="manifest.webmanifest?v=17"><link rel="stylesheet" href="styles.css?v=17">
 </head><body>
 <svg class="bg-art" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMax slice" aria-hidden="true" focusable="false">
 <defs>
@@ -92,6 +92,16 @@
   <label>Site<input name="site" placeholder="Site name"></label></div>
   <div class="grid2"><label>Employee ID <span class="tiny">(optional)</span><input name="employeeId" placeholder="Member ID"></label>
   <label>Phone<input name="phone" type="tel" placeholder="+91..." autocomplete="tel"></label></div>
+  <label>Company ID / Invite code <span class="tiny">(optional)</span><input name="inviteCode" placeholder="Invite code"></label>
+  <div class="field"><span class="field-label">Experience</span><div class="chip-grid" id="onbExpChips"></div></div>
+  <div class="field"><span class="field-label">Basic work knowledge</span><div class="chip-grid" id="onbKnowChips"></div></div>
+  <div class="field"><span class="field-label">Skills</span><div class="chip-grid" id="onbSkillChips"></div>
+  <input id="onbSkillCustom" class="custom-input hidden" placeholder="Type skill"></div>
+  <div class="field"><span class="field-label">Tools / Machines known</span><div class="chip-grid" id="onbToolChips"></div>
+  <input id="onbToolCustom" class="custom-input hidden" placeholder="Type tool / machine"></div>
+  <div class="field"><span class="field-label">Safety knowledge</span><div class="chip-grid" id="onbSafetyChips"></div></div>
+  <div class="field"><span class="field-label">Preferred work</span><div class="chip-grid" id="onbPrefChips"></div>
+  <input id="onbPrefCustom" class="custom-input hidden" placeholder="Type preferred work"></div>
   <button class="primary big" type="submit">Save &amp; continue</button>
   <button class="big hidden" type="button" id="onboardingBack">Back</button>
  </form>
@@ -155,5 +165,5 @@
  <button class="primary big" type="submit">Submit entry</button>
 </form></dialog>
 <div id="toast" class="toast hidden"></div>
-<script src="config.js?v=16"></script><script src="app.js?v=16"></script>
+<script src="config.js?v=17"></script><script src="app.js?v=17"></script>
 </body></html>
