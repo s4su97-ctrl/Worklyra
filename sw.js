@@ -1,4 +1,5 @@
-const CACHE='worklyra-live-v13';
-self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(['./','index.html','styles.css?v=13','app.js?v=13','config.js?v=13','manifest.webmanifest?v=13','logo.svg','icons/google-g.svg','icons/phone.svg','icons/mail.svg','icons/calendar-check.svg','icons/clipboard-list.svg','icons/package.svg','icons/activity.svg','icons/clipboard-check.svg','icons/badge-check.svg','icons/folder-open.svg','icons/chart-column.svg','icons/shield-check.svg','icons/settings.svg','icons/log-out.svg','icons/plus.svg'])).then(()=>self.skipWaiting()))});
+const CACHE='worklyra-live-v15';
+const CORE=['./','index.html','styles.css?v=15','app.js?v=15','config.js?v=15','manifest.webmanifest?v=15','logo.svg','icons/calendar-check.svg','icons/clipboard-list.svg','icons/package.svg','icons/folder-open.svg','icons/settings.svg','icons/plus.svg'];
+self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==CACHE).map(x=>caches.delete(x)))).then(()=>clients.claim()))});
 self.addEventListener('fetch',e=>{if(e.request.method!=='GET')return;e.respondWith(fetch(e.request,{cache:'no-store'}).then(r=>{const c=r.clone();caches.open(CACHE).then(x=>x.put(e.request,c));return r}).catch(()=>caches.match(e.request,{ignoreSearch:true})))});

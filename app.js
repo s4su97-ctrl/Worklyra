@@ -1,13 +1,17 @@
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const CFG=window.WORKLYRA_CONFIG||{},SB=(CFG.supabaseUrl||'').replace(/\/$/,''),ANON=CFG.supabaseAnonKey||'';
-const today=()=>new Date().toISOString().slice(0,10);
+const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let session=null;try{session=JSON.parse(localStorage.getItem('worklyra_session'))}catch{}
 let me=null,company=null,membership=null,data={sites:[],materials:[],entries:[],requirements:[],attendance:[],files:[],members:[]};
 const PREVIEW=true; /* Temporary: hide login, demo inside. Set false after Google/email setup. */
 let theme=localStorage.getItem('worklyra_theme')||'light';document.body.classList.toggle('dark',theme==='dark');
-let currentPage='attendance',calCursor=new Date(),selectedDate=today(),calPersonId='';
+let currentPage='attendance',calCursor=new Date(),selectedDate=today(),calPersonId='',logDate=today();
 const role=()=>membership?.role||'viewer',isAdmin=()=>role()==='admin',isSuper=()=>['admin','supervisor'].includes(role()),canEdit=()=>['admin','supervisor','worker'].includes(role());
+/* Log permissions: Labour/worker sees ONLY own work/log/attendance.
+   Supervisor & above view team date log. Edit Admin only. */
+const canViewLog=()=>isSuper()||role()==='worker',canEditLog=()=>isAdmin();
+const visibleEntries=()=>isSuper()?data.entries:data.entries.filter(e=>e.worker_id===me?.id);
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.remove('hidden');setTimeout(()=>t.classList.add('hidden'),6500)}
 async function api(path,opts={},base='/rest/v1'){
  if(PREVIEW)throw new Error('Preview mode — changes save aavilla');
@@ -40,9 +44,9 @@ async function loadData(){
  const cid=company.id,q=`company_id=eq.${cid}`;
  const [sites,materials,entries,requirements,attendance,files,members]=await Promise.all([
   rest(`/sites?${q}&select=*&order=name`),rest(`/materials?${q}&select=*&order=name`),
-  rest(`/daily_entries?${q}&select=*,entry_materials(*),entry_machines(*),profiles(full_name,employee_id),sites(name)&order=entry_date.desc,created_at.desc&limit=200`),
+  rest(`/daily_entries?${q}&entry_date=gte.${new Date(Date.now()-35*864e5).toISOString().slice(0,10)}&select=*,entry_materials(*),entry_machines(*),profiles(full_name,employee_id),sites(name)&order=entry_date.desc,created_at.desc&limit=500`),
   rest(`/requirements?${q}&select=*,profiles(full_name,employee_id),sites(name)&order=created_at.desc`),
-  rest(`/attendance?${q}&select=*,profiles(full_name,employee_id),sites(name)&order=att_date.desc&limit=1000`),
+  rest(`/attendance?${q}&select=*,profiles(full_name,employee_id),sites(name)&order=att_date.desc&limit=500`),
   rest(`/files?${q}&select=*,file_targets(*),sites(name)&order=created_at.desc`),
   rest(`/memberships?${q}&select=*,profiles(full_name,email,employee_id)&order=created_at.asc`)]);
  data={sites,materials,entries,requirements,attendance,files,members};
@@ -53,7 +57,7 @@ const idBadge=id=>memberEmp(id)?` <span class="pill">ID ${esc(memberEmp(id))}</s
 function show(view){['loginView','signupView','otpView','setupView','appView'].forEach(v=>$('#'+v).classList.toggle('hidden',v!==view))}
 
 function loadDemo(){
- const d=n=>{const x=new Date();x.setDate(x.getDate()-n);return x.toISOString().slice(0,10)};
+ const d=n=>{const x=new Date();x.setDate(x.getDate()-n);return `${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,'0')}-${String(x.getDate()).padStart(2,'0')}`};
  me={id:'demo-admin',full_name:'Shameem KC',email:'preview@worklyra.local',employee_id:'29491'};
  company={id:'demo-company',name:'Demo Company',invite_code:'DEMO26'};
  membership={id:'demo-m1',user_id:me.id,role:'admin',status:'approved',employee_id:'29491'};
@@ -73,7 +77,12 @@ function loadDemo(){
   entries:[
    {id:'demo-e1',site_id:'demo-site1',worker_id:'demo-w2',entry_date:d(0),block:'A Block',area:'2nd floor',work_done:'Tube light fixing and DB dressing completed in 6 rooms.',work_status:'Ongoing',manpower:4,remarks:'Sample entry',approval:'pending',profiles:{full_name:'Nimal Raj',employee_id:'1003'},sites:{name:'GMC Kasaragod'},entry_materials:[{material_name:'Tube Light 20W',qty:12,unit:'Nos'}],entry_machines:[{machine_name:'Drill machine'},{machine_name:'Ladder'}]},
    {id:'demo-e2',site_id:'demo-site1',worker_id:'demo-admin',entry_date:d(1),block:'B Block',area:'3rd floor',work_done:'Ceiling rose fixing and wiring check completed.',work_status:'Completed',manpower:3,remarks:'',approval:'approved',profiles:{full_name:'Shameem KC',employee_id:'29491'},sites:{name:'GMC Kasaragod'},entry_materials:[{material_name:'Ceiling Rose',qty:16,unit:'Nos'}],entry_machines:[{machine_name:'Multimeter'}]},
-   {id:'demo-e3',site_id:'demo-site2',worker_id:'demo-w3',entry_date:d(2),block:'TQ Block',area:'Ground floor',work_done:'DB fixing and cable termination in progress.',work_status:'Ongoing',manpower:2,remarks:'',approval:'approved',profiles:{full_name:'Sourav Das',employee_id:'1004'},sites:{name:'Teachers Quarters'},entry_materials:[{material_name:'2.5 Sq.mm Wire',qty:45,unit:'Mtr'}],entry_machines:[{machine_name:'Crimping tool'}]}],
+   {id:'demo-e3',site_id:'demo-site2',worker_id:'demo-w3',entry_date:d(2),block:'TQ Block',area:'Ground floor',work_done:'DB fixing and cable termination in progress.',work_status:'Ongoing',manpower:2,remarks:'',approval:'approved',profiles:{full_name:'Sourav Das',employee_id:'1004'},sites:{name:'Teachers Quarters'},entry_materials:[{material_name:'2.5 Sq.mm Wire',qty:45,unit:'Mtr'}],entry_machines:[{machine_name:'Crimping tool'}]},
+   {id:'demo-e4',site_id:'demo-site1',worker_id:'demo-w1',entry_date:d(5),block:'A Block',area:'1st floor',work_done:'Switch board fixing and circuit testing completed.',work_status:'Completed',manpower:3,remarks:'',approval:'approved',profiles:{full_name:'Arun Kumar',employee_id:'1002'},sites:{name:'GMC Kasaragod'},entry_materials:[{material_name:'Tube Light 20W',qty:8,unit:'Nos'}],entry_machines:[{machine_name:'Multimeter'}]},
+   {id:'demo-e5',site_id:'demo-site1',worker_id:'demo-w2',entry_date:d(9),block:'B Block',area:'2nd floor',work_done:'Fan hook checking and ceiling rose wiring.',work_status:'Completed',manpower:2,remarks:'',approval:'approved',profiles:{full_name:'Nimal Raj',employee_id:'1003'},sites:{name:'GMC Kasaragod'},entry_materials:[{material_name:'Ceiling Rose',qty:10,unit:'Nos'}],entry_machines:[{machine_name:'Ladder'}]},
+   {id:'demo-e6',site_id:'demo-site2',worker_id:'demo-admin',entry_date:d(14),block:'TQ Block',area:'1st floor',work_done:'DB charging and load checking completed.',work_status:'Completed',manpower:2,remarks:'',approval:'approved',profiles:{full_name:'Shameem KC',employee_id:'29491'},sites:{name:'Teachers Quarters'},entry_materials:[{material_name:'2.5 Sq.mm Wire',qty:30,unit:'Mtr'}],entry_machines:[{machine_name:'Multimeter'}]},
+   {id:'demo-e7',site_id:'demo-site1',worker_id:'demo-w3',entry_date:d(21),block:'A Block',area:'Ground floor',work_done:'Tube light fixing in passage area.',work_status:'Completed',manpower:3,remarks:'',approval:'approved',profiles:{full_name:'Sourav Das',employee_id:'1004'},sites:{name:'GMC Kasaragod'},entry_materials:[{material_name:'Tube Light 20W',qty:14,unit:'Nos'}],entry_machines:[{machine_name:'Drill machine'}]},
+   {id:'demo-e8',site_id:'demo-site1',worker_id:'demo-admin',entry_date:d(30),block:'B Block',area:'Ground floor',work_done:'Material stock checking and site cleaning.',work_status:'Completed',manpower:2,remarks:'One month history sample',approval:'approved',profiles:{full_name:'Shameem KC',employee_id:'29491'},sites:{name:'GMC Kasaragod'},entry_materials:[],entry_machines:[]}],
   requirements:[
    {id:'demo-r1',item:'Extension rod 2m',qty:'17 Nos',note:'For hall fans',status:'pending',profiles:{full_name:'Shameem KC'},sites:{name:'GMC Kasaragod'}},
    {id:'demo-r2',item:'Tube Light 10W',qty:'25 Nos',note:'Stock low',status:'approved',profiles:{full_name:'Arun Kumar'},sites:{name:'GMC Kasaragod'}}],
@@ -142,12 +151,14 @@ $('#joinCompanyForm').addEventListener('submit',async e=>{
  try{await rest('/rpc/join_company',{method:'POST',body:JSON.stringify({p_invite_code:String(f.get('inviteCode')).trim().toUpperCase(),p_role:f.get('role'),p_employee_id:me.employee_id||null})});
   toast('Join request sent · admin approval venam');boot()}catch(err){toast(err.message)}
 });
+const RENDER={attendance:()=>renderAttendance(),log:()=>renderLog(),material:()=>renderMaterial(),files:()=>renderFiles(),settings:()=>renderSettings()};
+const rendered=new Set();
+function renderPage(name,force){if(force||!rendered.has(name)){RENDER[name]();rendered.add(name)}}
 function renderApp(){
  $('#siteLine').textContent=data.sites.length?data.sites[0].name+(data.sites.length>1?' +'+(data.sites.length-1):''):'No site yet';
  $('#companyLine').textContent=company.name;
  $('#newEntryBtn').style.display=canEdit()&&data.sites.length?'':'none';
- renderAttendance();renderLog();renderMaterial();renderFiles();renderSettings();
- switchTab(currentPage);
+ rendered.clear();renderPage(currentPage,true);switchTab(currentPage);
 }
 async function reload(page){await loadData();renderApp();if(page)switchTab(page)}
 const PAGES=['attendance','log','material','files','settings'];
@@ -155,19 +166,21 @@ const PAGE_LABEL={attendance:'Attendance',log:'Log',material:'Material',files:'F
 const PAGE_ICON={attendance:'calendar-check',log:'clipboard-list',material:'package',files:'folder-open',settings:'settings'};
 const visiblePages=()=>PAGES;
 function setTrack(px=0){const i=PAGES.indexOf(currentPage);$('#slidesTrack').style.transform=`translateX(calc(${-i*100}% + ${px}px))`}
-function switchTab(name){if(!PAGES.includes(name))name=PAGES[0];currentPage=name;
- $('#slidesTrack').style.transition='transform .34s cubic-bezier(.25,.8,.3,1)';setTrack();
- $('#bottomNav').innerHTML=PAGES.map(p=>`<button type="button" class="bottom-nav-item${p===name?' active':''}" data-nav="${p}" aria-label="${PAGE_LABEL[p]}" aria-current="${p===name?'page':'false'}"><img class="ic" src="icons/${PAGE_ICON[p]}.svg" alt="" aria-hidden="true"><span>${PAGE_LABEL[p]}</span></button>`).join('');
+function buildBottomNav(){if($('#bottomNav').children.length)return;
+ $('#bottomNav').innerHTML=PAGES.map(p=>`<button type="button" class="bottom-nav-item" data-nav="${p}" aria-label="${PAGE_LABEL[p]}"><img class="ic" src="icons/${PAGE_ICON[p]}.svg" alt="" aria-hidden="true" loading="lazy"><span>${PAGE_LABEL[p]}</span></button>`).join('')}
+function switchTab(name){if(!PAGES.includes(name))name=PAGES[0];currentPage=name;buildBottomNav();renderPage(name);
+ $('#slidesTrack').style.transition='transform .32s cubic-bezier(.25,.8,.3,1)';setTrack();
+ $$('#bottomNav .bottom-nav-item').forEach(b=>{const on=b.dataset.nav===name;b.classList.toggle('active',on);b.setAttribute('aria-current',on?'page':'false')});
  const pg=$('#tab-'+name);if(pg)pg.scrollTop=0}
 window.switchTab=switchTab;
 $('#bottomNav').addEventListener('click',e=>{const b=e.target.closest('[data-nav]');if(b)switchTab(b.dataset.nav)});
 function slideBy(d){const i=PAGES.indexOf(currentPage)+d;if(i>=0&&i<PAGES.length)switchTab(PAGES[i])}
 /* Swipe / drag only — no slide buttons. Vertical scroll stays native (touch-action:pan-y). */
-(()=>{const el=$('#slides'),track=$('#slidesTrack');let x0=null,y0=0,dx=0,drag=false,swiped=false;
+(()=>{const el=$('#slides'),track=$('#slidesTrack');let x0=null,y0=0,dx=0,drag=false,swiped=false,raf=0;
  el.addEventListener('pointerdown',e=>{if(e.target.matches('input,select,textarea'))return;x0=e.clientX;y0=e.clientY;dx=0;drag=false;swiped=false});
  el.addEventListener('pointermove',e=>{if(x0==null)return;dx=e.clientX-x0;const dy=e.clientY-y0;
   if(!drag&&Math.abs(dx)>12&&Math.abs(dx)>Math.abs(dy)*1.3){drag=true;track.style.transition='none'}
-  if(drag){const i=PAGES.indexOf(currentPage);const edge=(i===0&&dx>0)||(i===PAGES.length-1&&dx<0);setTrack(edge?dx*.32:dx)}});
+  if(drag&&!raf){raf=requestAnimationFrame(()=>{raf=0;const i=PAGES.indexOf(currentPage);const edge=(i===0&&dx>0)||(i===PAGES.length-1&&dx<0);setTrack(edge?dx*.32:dx)})}});
  const end=()=>{if(x0==null)return;const wasDrag=drag,dist=dx;x0=null;drag=false;dx=0;
   if(wasDrag&&Math.abs(dist)>52){swiped=true;slideBy(dist<0?1:-1)}else if(wasDrag)switchTab(currentPage)};
  el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end);
@@ -221,17 +234,40 @@ function entryCard(e){const mats=(e.entry_materials||[]).map(m=>`${esc(m.materia
  <p class="meta">${e.entry_date} · ${esc(e.profiles?.full_name||'')}${e.profiles?.employee_id?' · ID '+esc(e.profiles.employee_id):''} · ${esc(e.work_status)} · Manpower ${e.manpower}</p>
  <p class="work">${esc(e.work_done)}</p>
  ${mats?`<p class="meta">${mats}</p>`:''}${macs?`<p class="meta">${macs}</p>`:''}${e.remarks?`<p class="meta">${esc(e.remarks)}</p>`:''}
- ${e.approval==='pending'&&isAdmin()?`<div class="row"><button class="primary small-btn" onclick="decideEntry('${e.id}','approved')">Approve & deduct</button><button class="danger small-btn" onclick="decideEntry('${e.id}','rejected')">Reject</button></div>`:''}</article>`}
+ ${canEditLog()?`<div class="row">${e.approval==='pending'?`<button class="primary small-btn" onclick="decideEntry('${e.id}','approved')">Approve & deduct</button><button class="danger small-btn" onclick="decideEntry('${e.id}','rejected')">Reject</button>`:''}<button class="small-btn" onclick="editEntry('${e.id}')"><img class="ic" src="icons/pencil.svg" alt="">Edit</button></div>`:''}</article>`}
 function statusStrip(){return data.sites.map(site=>{const es=data.entries.filter(e=>e.site_id===site.id&&e.approval==='approved');
  const done=es.filter(e=>e.work_status==='Completed').length,pct=es.length?Math.round(done/es.length*100):0;
  return `<div class="status-chip"><b>${esc(site.name)}</b><span>${pct}% done</span><div class="progress"><i style="width:${pct}%"></i></div></div>`}).join('')}
-function renderLog(){const rows=role()==='worker'?data.entries.filter(e=>e.worker_id===me.id):data.entries;
- const pend=rows.filter(e=>e.approval==='pending').length;
+function logDayLabel(ds){const d=new Date(ds+'T00:00:00');return d.toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short',year:'numeric'})}
+window.setLogDate=ds=>{if(ds){logDate=ds;renderLog()}};
+window.moveLogDay=n=>{const d=new Date(logDate+'T00:00:00');d.setDate(d.getDate()+n);const ds=d.toISOString().slice(0,10);if(ds<=today()){logDate=ds;renderLog()}};
+window.editEntry=async id=>{if(!canEditLog())return toast('Edit Admin only');const e=data.entries.find(x=>x.id===id);if(!e)return;
+ if(PREVIEW)return toast('Preview · Admin edit only');
+ const work=prompt('Work done',e.work_done);if(work==null)return;
+ const status=prompt('Status: Pending / Ongoing / Completed / Blocked',e.work_status||'Ongoing');if(status==null)return;
+ try{await rest(`/daily_entries?id=eq.${id}`,{method:'PATCH',body:JSON.stringify({work_done:work,work_status:status})});toast('Log updated');reload('log')}catch(err){toast(err.message)}};
+function renderLog(){
+ if(!canViewLog()){$('#tab-log').innerHTML=`<div class="page-head"><h3><img class="ic" src="icons/clipboard-list.svg" alt="">Log</h3></div>
+  <div class="card compact"><h3><img class="ic" src="icons/lock.svg" alt="">Log permission illa</h3>
+  <p class="meta">Team log Supervisor & above mathram. Labour users-inu avarude own log mathram kaanam.</p></div>`;return}
+ const visible=visibleEntries();
+ const rows=visible.filter(e=>e.entry_date===logDate);
+ const pend=visible.filter(e=>e.approval==='pending').length;
+ const manpower=rows.reduce((a,e)=>a+Number(e.manpower||0),0);
+ const minDate=new Date(Date.now()-35*864e5).toISOString().slice(0,10);
+ const hist=[];for(let i=30;i>=0;i--){const ds=new Date(Date.now()-i*864e5).toISOString().slice(0,10);
+  const c=visible.filter(e=>e.entry_date===ds).length;
+  hist.push(`<button type="button" class="hist-day${ds===logDate?' active':''}${c?' has':''}" onclick="setLogDate('${ds}')" aria-label="${logDayLabel(ds)}"><span>${new Date(ds+'T00:00:00').getDate()}</span><i>${c||''}</i></button>`)}
  $('#tab-log').innerHTML=`<div class="page-head"><h3><img class="ic" src="icons/clipboard-list.svg" alt="">Log</h3>
- <span class="meta">${pend?pend+' pending · ':''}${rows.length} entries</span>
+ <span class="meta">${canEditLog()?'Admin · edit':isSuper()?'Team · view only':'My log only'}${pend?' · '+pend+' pending':''}</span>
  <span class="head-actions"><button class="small-btn" onclick="copyReport()">Report</button><button class="small-btn" onclick="window.print()">PDF</button></span></div>
- <div class="status-strip">${statusStrip()}</div>
- ${rows.length?rows.map(entryCard).join(''):'<div class="card muted">No entries</div>'}`}
+ <div class="log-datebar"><button type="button" class="cal-nav" onclick="moveLogDay(-1)" aria-label="Previous day">‹</button>
+ <label class="log-date"><span>${logDayLabel(logDate)}</span><input type="date" value="${logDate}" min="${minDate}" max="${today()}" onchange="setLogDate(this.value)" aria-label="Select log date"></label>
+ <button type="button" class="cal-nav" onclick="moveLogDay(1)" aria-label="Next day" ${logDate>=today()?'disabled':''}>›</button></div>
+ <div class="hist-strip" aria-label="Last 31 days log history">${hist.join('')}</div>
+ <div class="log-summary"><span><b>${rows.length}</b> entries</span><span><b>${manpower}</b> manpower</span><span><b>${rows.filter(e=>e.approval==='approved').length}</b> approved</span><span><b>${rows.filter(e=>e.approval==='pending').length}</b> pending</span></div>
+ ${rows.length?rows.map(entryCard).join(''):'<div class="card muted">Ee date-il log illa. Vere date select cheyyu.</div>'}`;
+ requestAnimationFrame(()=>$('.hist-day.active')?.scrollIntoView({inline:'center',block:'nearest'}))}
 window.decideEntry=async(id,decision)=>{try{
  if(decision==='approved')await rest('/rpc/approve_entry',{method:'POST',body:JSON.stringify({p_entry:id})});
  else await rest(`/daily_entries?id=eq.${id}`,{method:'PATCH',body:JSON.stringify({approval:'rejected'})});
@@ -289,8 +325,8 @@ window.downloadFile=async id=>{if(PREVIEW)return toast('Preview mode — sample 
  setTimeout(()=>reload('files'),800)}catch(e){toast(e.message)}};
 window.eraseFile=async id=>{try{await fileAction(id,'erase');toast('Erased');reload('files')}catch(e){toast(e.message)}};
 /* Reports + backup */
-function reportText(){const ap=data.entries.filter(e=>e.approval==='approved');
- return `WORKLYRA REPORT — ${company.name}\nDate: ${today()}\n\nWork done (approved ${ap.length})\n${ap.map(e=>`- ${e.sites?.name||''} · ${e.block||''} · ${e.area||''}: ${e.work_done}`).join('\n')||'- None'}\n\nLow stock\n${data.materials.filter(m=>Number(m.balance)<=Number(m.low_threshold)).map(m=>`- ${m.name}: ${m.balance} ${m.unit}`).join('\n')||'- None'}\n\nPending: ${data.entries.filter(e=>e.approval==='pending').length} entries, ${data.requirements.filter(r=>r.status==='pending').length} requirements, ${data.attendance.filter(a=>a.status==='pending').length} attendance`}
+function reportText(){const ap=visibleEntries().filter(e=>e.approval==='approved');
+ return `WORKLYRA REPORT — ${company.name}\nDate: ${today()}\n\nWork done (approved ${ap.length})\n${ap.map(e=>`- ${e.sites?.name||''} · ${e.block||''} · ${e.area||''}: ${e.work_done}`).join('\n')||'- None'}\n\nLow stock\n${data.materials.filter(m=>Number(m.balance)<=Number(m.low_threshold)).map(m=>`- ${m.name}: ${m.balance} ${m.unit}`).join('\n')||'- None'}\n\nPending: ${visibleEntries().filter(e=>e.approval==='pending').length} entries, ${data.requirements.filter(r=>r.status==='pending').length} requirements, ${data.attendance.filter(a=>a.status==='pending').length} attendance`}
 window.copyReport=async()=>{try{await navigator.clipboard.writeText(reportText());toast('Report copied')}catch{toast('Copy not available')}};
 window.downloadBackup=()=>{const blob=new Blob([JSON.stringify({exported_at:new Date().toISOString(),company,...data},null,2)],{type:'application/json'});
  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`worklyra-backup-${today()}.json`;a.click();toast('Backup downloaded')};
@@ -359,5 +395,5 @@ $('#entryForm').addEventListener('submit',async e=>{e.preventDefault();const f=n
   if(String(f.get('reqItem')||'').trim())await rest('/requirements',{method:'POST',body:JSON.stringify({company_id:company.id,site_id:f.get('site'),requested_by:me.id,entry_id:entry.id,item:f.get('reqItem'),qty:f.get('reqQty'),note:'From daily entry',status:'pending'})});
   $('#entryDialog').close();toast('Entry submitted for admin approval');reload('log');
  }catch(err){toast(err.message)}});
-if('serviceWorker' in navigator&&location.protocol.startsWith('http')){let refreshing=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(refreshing||sessionStorage.getItem('worklyra_sw13'))return;refreshing=true;sessionStorage.setItem('worklyra_sw13','1');location.reload()});navigator.serviceWorker.register('sw.js?v=13',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{})}
+if('serviceWorker' in navigator&&location.protocol.startsWith('http')){let refreshing=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(refreshing||sessionStorage.getItem('worklyra_sw15'))return;refreshing=true;sessionStorage.setItem('worklyra_sw15','1');location.reload()});navigator.serviceWorker.register('sw.js?v=15',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{})}
 boot();
