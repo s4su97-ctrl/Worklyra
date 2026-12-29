@@ -1,0 +1,304 @@
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const CFG=window.CREWLOG_CONFIG||{},SB=(CFG.supabaseUrl||'').replace(/\/$/,''),ANON=CFG.supabaseAnonKey||'';
+const today=()=>new Date().toISOString().slice(0,10);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let session=null;try{session=JSON.parse(localStorage.getItem('crewlog_session'))}catch{}
+let me=null,company=null,membership=null,data={sites:[],materials:[],entries:[],requirements:[],attendance:[],files:[],members:[]};
+let currentPage='log',calCursor=new Date(),selectedDate=today(),calPersonId='';
+const role=()=>membership?.role||'viewer',isAdmin=()=>role()==='admin',isSuper=()=>['admin','supervisor'].includes(role()),canEdit=()=>['admin','supervisor','worker'].includes(role());
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.remove('hidden');setTimeout(()=>t.classList.add('hidden'),3200)}
+async function api(path,opts={},base='/rest/v1'){
+ if(!SB||!ANON)throw new Error('Backend setup pending');
+ const r=await fetch(SB+base+path,{...opts,headers:{apikey:ANON,Authorization:'Bearer '+(session?.access_token||ANON),'Content-Type':'application/json',...(opts.headers||{})}});
+ const txt=await r.text();let body=null;try{body=txt?JSON.parse(txt):null}catch{body=txt}
+ if(!r.ok)throw new Error(body?.message||body?.msg||body?.error_description||body?.error||('Error '+r.status));
+ return body;
+}
+const rest=(p,o)=>api(p,o,'/rest/v1'),auth=(p,o)=>api(p,o,'/auth/v1');
+function saveSession(s){session=s;if(s)localStorage.setItem('crewlog_session',JSON.stringify(s));else localStorage.removeItem('crewlog_session')}
+async function refreshSession(){
+ if(!session?.refresh_token)return false;
+ try{const s=await auth('/token?grant_type=refresh_token',{method:'POST',body:JSON.stringify({refresh_token:session.refresh_token})});saveSession(s);return true}catch{saveSession(null);return false}
+}
+async function ensureProfile(name,employeeId){
+ const u=session.user;
+ await rest('/profiles?on_conflict=id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=representation'},
+  body:JSON.stringify({id:u.id,email:u.email,full_name:name||u.user_metadata?.full_name||u.email.split('@')[0],employee_id:employeeId||u.user_metadata?.employee_id||null})});
+ const rows=await rest(`/profiles?id=eq.${u.id}&select=*`);me=rows[0];
+}
+async function loadMembership(){
+ const rows=await rest(`/memberships?user_id=eq.${session.user.id}&select=*,companies(*)&order=created_at.asc`);
+ const approved=rows.find(r=>r.status==='approved'),pending=rows.find(r=>r.status==='pending');
+ membership=approved||pending||null;company=membership?.companies||null;
+ return rows;
+}
+async function loadData(){
+ const cid=company.id,q=`company_id=eq.${cid}`;
+ const [sites,materials,entries,requirements,attendance,files,members]=await Promise.all([
+  rest(`/sites?${q}&select=*&order=name`),rest(`/materials?${q}&select=*&order=name`),
+  rest(`/daily_entries?${q}&select=*,entry_materials(*),entry_machines(*),profiles(full_name,employee_id),sites(name)&order=entry_date.desc,created_at.desc&limit=200`),
+  rest(`/requirements?${q}&select=*,profiles(full_name,employee_id),sites(name)&order=created_at.desc`),
+  rest(`/attendance?${q}&select=*,profiles(full_name,employee_id),sites(name)&order=att_date.desc&limit=1000`),
+  rest(`/files?${q}&select=*,file_targets(*),sites(name)&order=created_at.desc`),
+  rest(`/memberships?${q}&select=*,profiles(full_name,email,employee_id)&order=created_at.asc`)]);
+ data={sites,materials,entries,requirements,attendance,files,members};
+}
+const memberName=id=>data.members.find(m=>m.user_id===id)?.profiles?.full_name||'';
+const memberEmp=id=>data.members.find(m=>m.user_id===id)?.employee_id||data.members.find(m=>m.user_id===id)?.profiles?.employee_id||'';
+const idBadge=id=>memberEmp(id)?` <span class="pill">ID ${esc(memberEmp(id))}</span>`:'';
+function show(view){['loginView','setupView','appView'].forEach(v=>$('#'+v).classList.toggle('hidden',v!==view))}
+async function boot(){
+ if(!SB||!ANON){$('#setupNotice').classList.remove('hidden');show('loginView');return}
+ if(!session){show('loginView');return}
+ try{
+  const u=await auth('/user');session.user=u;saveSession(session);
+  await ensureProfile();await loadMembership();
+  if(!membership||membership.status!=='approved'){
+   $('#setupUser').textContent=me.full_name+' · '+me.email+(me.employee_id?' · ID '+me.employee_id:'');
+   $('#pendingBox').classList.toggle('hidden',!(membership&&membership.status==='pending'));
+   show('setupView');return;
+  }
+  await loadData();renderApp();show('appView');
+ }catch(e){if(await refreshSession())return boot();toast(e.message);show('loginView')}
+}
+$('#authForm').addEventListener('submit',async e=>{
+ e.preventDefault();const f=new FormData(e.target);
+ try{const s=await auth('/token?grant_type=password',{method:'POST',body:JSON.stringify({email:f.get('email'),password:f.get('password')})});
+  saveSession(s);await ensureProfile(f.get('name'),f.get('employeeId'));toast('Welcome');boot();
+ }catch(err){toast(err.message)}
+});
+$('#signupBtn').onclick=async()=>{
+ const f=new FormData($('#authForm'));
+ if(!f.get('email')||!f.get('password'))return toast('Email + password enter cheyyu');
+ try{const s=await auth('/signup',{method:'POST',body:JSON.stringify({email:f.get('email'),password:f.get('password'),
+   data:{full_name:f.get('name')||'',employee_id:f.get('employeeId')||''}})});
+  if(s.access_token){saveSession(s);await ensureProfile(f.get('name'),f.get('employeeId'));boot()}
+  else toast('Account created. Email confirm cheythu login cheyyu.');
+ }catch(err){toast(err.message)}
+};
+async function logout(){try{await auth('/logout',{method:'POST'})}catch{}saveSession(null);me=company=membership=null;show('loginView')}
+$('#logoutBtn').onclick=logout;$('#setupLogout').onclick=logout;$('#refreshSetup').onclick=boot;
+$('#createCompanyForm').addEventListener('submit',async e=>{
+ e.preventDefault();const f=new FormData(e.target);
+ try{await rest('/rpc/create_company',{method:'POST',body:JSON.stringify({p_name:f.get('companyName'),p_site_name:f.get('siteName')||null,p_employee_id:me.employee_id||null})});
+  toast('Company created · you are admin');boot()}catch(err){toast(err.message)}
+});
+$('#joinCompanyForm').addEventListener('submit',async e=>{
+ e.preventDefault();const f=new FormData(e.target);
+ try{await rest('/rpc/join_company',{method:'POST',body:JSON.stringify({p_invite_code:String(f.get('inviteCode')).trim().toUpperCase(),p_role:f.get('role'),p_employee_id:me.employee_id||null})});
+  toast('Join request sent · admin approval venam');boot()}catch(err){toast(err.message)}
+});
+function renderApp(){
+ $('#companyLine').textContent=company.name+(me.employee_id?' · ID '+me.employee_id:'');
+ $('#userName').textContent=me.full_name;$('#userRole').textContent=role().toUpperCase()+(me.employee_id?' · ID '+me.employee_id:'');
+ $('#todayLine').textContent=new Date().toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+ $('#heroSub').textContent=role()==='worker'?'Mark attendance, add today’s work, used materials and requirements.':'Approve entries, watch stock, requirements and working status.';
+ $('#newEntryBtn').style.display=canEdit()&&data.sites.length?'':'none';
+ renderStats();renderAttendance();renderLog();renderMaterial();renderStatus();renderRequirements();renderApprovals();renderFiles();renderReports();renderAdmin();
+ const pending=data.entries.filter(e=>e.approval==='pending').length+data.requirements.filter(r=>r.status==='pending').length+data.members.filter(m=>m.status==='pending').length+data.attendance.filter(a=>a.status==='pending').length;
+ $('#approvalBadge').textContent=pending||'';
+ $$('#tabs button').forEach(b=>{if(b.dataset.tab==='admin')b.style.display=isAdmin()?'':'none';if(b.dataset.tab==='approvals')b.style.display=isSuper()?'':'none'});
+ if(role()==='worker'&&currentPage==='log')currentPage='attendance';
+ switchTab(currentPage);
+}
+async function reload(page){await loadData();renderApp();if(page)switchTab(page)}
+function renderStats(){
+ const low=data.materials.filter(m=>Number(m.balance)<=Number(m.low_threshold)).length;
+ const present=new Set(data.attendance.filter(a=>a.att_date===today()&&a.mark!=='absent').map(a=>a.worker_id)).size;
+ $('#stats').innerHTML=[[present,'Present today'],[data.entries.filter(e=>e.approval==='pending').length,'Entries pending'],[low,'Low-stock items'],[data.requirements.filter(r=>r.status==='pending').length,'Requirements pending']]
+ .map(([n,l])=>`<div class="stat"><b>${n}</b><span>${l}</span></div>`).join('');
+}
+const visiblePages=()=>$$('#tabs button').filter(b=>b.style.display!=='none').map(b=>b.dataset.tab);
+function switchTab(name){const pages=visiblePages();if(!pages.includes(name))name=pages[0];currentPage=name;
+ $$('#tabs button').forEach(b=>b.classList.toggle('active',b.dataset.tab===name));
+ $$('.tabpage').forEach(p=>p.style.display=pages.includes(p.dataset.page)?'':'none');
+ $('#slidesTrack').style.transform=`translateX(-${pages.indexOf(name)*100}%)`;
+ $(`#tabs button[data-tab="${name}"]`)?.scrollIntoView({block:'nearest',inline:'center',behavior:'smooth'});
+ $('#slideDots').innerHTML=pages.map((p,i)=>`<button class="${p===name?'active':''}" onclick="switchTab('${p}')"></button>`).join('');
+ $('#prevSlide').disabled=pages.indexOf(name)<=0;$('#nextSlide').disabled=pages.indexOf(name)>=pages.length-1;
+ const pg=$('#tab-'+name);if(pg)pg.scrollTop=0}
+window.switchTab=switchTab;
+function slideBy(d){const p=visiblePages(),i=p.indexOf(currentPage)+d;if(i>=0&&i<p.length)switchTab(p[i])}
+$('#tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b)switchTab(b.dataset.tab)});
+$('#prevSlide').onclick=()=>slideBy(-1);$('#nextSlide').onclick=()=>slideBy(1);
+(()=>{const el=$('#slides');let x0,y0;el.addEventListener('pointerdown',e=>{if(e.target.matches('input,select,textarea'))return;x0=e.clientX;y0=e.clientY});
+ el.addEventListener('pointerup',e=>{if(x0==null)return;const dx=e.clientX-x0,dy=e.clientY-y0;x0=null;if(Math.abs(dx)>55&&Math.abs(dx)>Math.abs(dy)*1.4)slideBy(dx<0?1:-1)})})();
+/* Attendance calendar */
+const fmtDate=(y,m,d)=>`${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+function renderAttendance(){
+ const people=data.members.filter(m=>m.status==='approved'&&m.role!=='viewer');
+ if(!calPersonId||(!isSuper()&&calPersonId!==me.id))calPersonId=me.id;
+ const y=calCursor.getFullYear(),m=calCursor.getMonth(),first=new Date(y,m,1).getDay(),dim=new Date(y,m+1,0).getDate();
+ const byDate={};data.attendance.filter(a=>a.worker_id===calPersonId).forEach(a=>byDate[a.att_date]=a);
+ let cells='';for(let i=0;i<first;i++)cells+='<span class="cal-day blank"></span>';
+ for(let d=1;d<=dim;d++){const ds=fmtDate(y,m,d),a=byDate[ds];
+  cells+=`<button type="button" class="cal-day ${a?a.mark:''} ${a&&a.status==='pending'?'pending':''} ${ds===today()?'today':''} ${ds===selectedDate?'selected':''} ${ds>today()?'future':''}" ${ds>today()?'disabled':''} onclick="selectCalDate('${ds}')">${d}</button>`}
+ const sel=byDate[selectedDate],monthRows=data.attendance.filter(a=>a.worker_id===calPersonId&&a.att_date.startsWith(fmtDate(y,m,1).slice(0,7)));
+ const cnt=k=>monthRows.filter(a=>a.mark===k&&a.status==='approved').length;
+ const canMark=canEdit()&&(isSuper()||calPersonId===me.id);
+ const pending=isSuper()?data.attendance.filter(a=>a.status==='pending').slice(0,6):[];
+ $('#tab-attendance').innerHTML=`<div class="cal-card"><div class="cal-head">
+  <button class="cal-nav" onclick="moveMonth(-1)">‹</button><h3>${calCursor.toLocaleDateString('en-IN',{month:'long',year:'numeric'})}</h3><button class="cal-nav" onclick="moveMonth(1)">›</button></div>
+  ${isSuper()?`<label class="cal-person">Attendance of<select onchange="setCalPerson(this.value)">${people.map(p=>`<option value="${p.user_id}" ${p.user_id===calPersonId?'selected':''}>${esc(p.profiles.full_name)}${memberEmp(p.user_id)?' · ID '+esc(memberEmp(p.user_id)):''}</option>`).join('')}</select></label>`
+  :`<p class="meta" style="text-align:center"><b>${esc(me.full_name)}</b>${idBadge(me.id)}</p>`}
+  <div class="cal-week">${['Su','Mo','Tu','We','Th','Fr','Sa'].map(d=>`<span>${d}</span>`).join('')}</div>
+  <div class="cal-grid">${cells}</div>
+  <div class="cal-legend"><span><i class="dot-present"></i>Present</span><span><i class="dot-half"></i>Half day</span><span><i class="dot-absent"></i>Absent</span><span><i class="dot-pending"></i>Pending</span></div>
+  <div class="cal-summary"><div><b>${cnt('present')}</b><span>Present</span></div><div><b>${cnt('half')}</b><span>Half</span></div><div><b>${cnt('absent')}</b><span>Absent</span></div><div><b>${cnt('present')+cnt('half')*0.5}</b><span>Total days</span></div></div></div>
+  <div class="card"><h3>${selectedDate===today()?'Today':selectedDate} — ${esc(memberName(calPersonId))}${idBadge(calPersonId)}</h3>
+  ${sel?`<p><span class="pill ${sel.status}">${sel.mark} · ${sel.status}</span> <span class="meta">In ${esc(sel.in_time?.slice(0,5)||'—')} · Out ${esc(sel.out_time?.slice(0,5)||'—')} · ${esc(sel.sites?.name||'')} · ${esc(sel.area||'')}</span></p>`:'<p class="muted">No attendance marked. Tap a date, then mark below.</p>'}
+  ${canMark?`<div class="cal-actions"><button class="btn-present" onclick="markAttendance('present')">✓ Present</button><button class="btn-half" onclick="markAttendance('half')">Half day</button><button class="btn-absent" onclick="markAttendance('absent')">Absent</button></div>
+   <div class="grid2"><label>Site<select id="attSite">${data.sites.map(s=>`<option value="${s.id}" ${sel?.site_id===s.id?'selected':''}>${esc(s.name)}</option>`).join('')}</select></label>
+   <label>Working area<input id="attArea" value="${esc(sel?.area||'')}" placeholder="Block / floor"></label></div>
+   <p class="tiny">${isAdmin()?'Admin marking approved directly.':'Marking goes for admin approval.'}</p>`:'<p class="muted">Read-only.</p>'}</div>
+  ${isSuper()?`<div class="card"><h3>Pending approval (${data.attendance.filter(a=>a.status==='pending').length})</h3>
+   ${pending.map(a=>`<p><b>${esc(memberName(a.worker_id))}</b>${idBadge(a.worker_id)} · ${a.mark} · ${a.att_date} ${isAdmin()?`<button class="primary" onclick="decideAttendance('${a.id}','approved')">Approve</button> <button onclick="correctAttendance('${a.id}')">Half day</button> <button class="danger" onclick="decideAttendance('${a.id}','rejected')">Reject</button>`:''}</p>`).join('')||'<p class="muted">None pending.</p>'}</div>`:''}`;
+}
+window.moveMonth=d=>{calCursor=new Date(calCursor.getFullYear(),calCursor.getMonth()+d,1);renderAttendance()};
+window.setCalPerson=id=>{calPersonId=id;renderAttendance()};
+window.selectCalDate=ds=>{selectedDate=ds;renderAttendance()};
+window.markAttendance=async mark=>{
+ try{const now=new Date().toTimeString().slice(0,8);
+  await rest('/attendance?on_conflict=company_id,worker_id,att_date',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=representation'},
+   body:JSON.stringify({company_id:company.id,site_id:$('#attSite')?.value||null,worker_id:calPersonId,att_date:selectedDate,area:$('#attArea')?.value||'',mark,in_time:mark==='absent'?null:now,status:isAdmin()?'approved':'pending'})});
+  toast(isAdmin()?'Attendance saved':'Attendance marked · waiting approval');reload('attendance');
+ }catch(e){toast(e.message)}};
+window.decideAttendance=async(id,status)=>{try{await rest(`/attendance?id=eq.${id}`,{method:'PATCH',body:JSON.stringify({status})});reload('attendance')}catch(e){toast(e.message)}};
+window.correctAttendance=async id=>{try{await rest(`/attendance?id=eq.${id}`,{method:'PATCH',body:JSON.stringify({mark:'half',status:'approved'})});reload('attendance')}catch(e){toast(e.message)}};
+/* Entries */
+function entryCard(e,actions=false){return `<article class="card"><div class="row" style="justify-content:space-between"><h3>${esc(e.sites?.name||'Site')} · ${esc(e.block||'')}</h3><span class="pill ${e.approval}">${e.approval}</span></div>
+ <p class="meta">${e.entry_date} · ${esc(e.profiles?.full_name||'')}${e.profiles?.employee_id?' (ID '+esc(e.profiles.employee_id)+')':''} · ${esc(e.area||'')} · Manpower ${e.manpower} · ${esc(e.work_status)}</p><p>${esc(e.work_done)}</p>
+ <div class="chips">${(e.entry_materials||[]).map(m=>`<span class="chip">${esc(m.material_name)} · ${m.qty} ${esc(m.unit)}</span>`).join('')}</div>
+ <p class="meta"><b>Machines:</b> ${(e.entry_machines||[]).map(m=>esc(m.machine_name)).join(', ')||'—'}${e.remarks?`<br><b>Remarks:</b> ${esc(e.remarks)}`:''}</p>
+ ${actions&&e.approval==='pending'&&isAdmin()?`<div class="row"><button class="primary" onclick="decideEntry('${e.id}','approved')">Approve & deduct stock</button><button class="danger" onclick="decideEntry('${e.id}','rejected')">Reject</button></div>`:''}</article>`}
+function renderLog(){const rows=role()==='worker'?data.entries.filter(e=>e.worker_id===me.id):data.entries;
+ $('#tab-log').innerHTML=`<h3>Daily Log</h3>${rows.length?rows.map(e=>entryCard(e)).join(''):'<div class="card muted">No entries yet.</div>'}`}
+window.decideEntry=async(id,decision)=>{try{
+ if(decision==='approved')await rest('/rpc/approve_entry',{method:'POST',body:JSON.stringify({p_entry:id})});
+ else await rest(`/daily_entries?id=eq.${id}`,{method:'PATCH',body:JSON.stringify({approval:'rejected'})});
+ toast(decision==='approved'?'Approved · stock deducted':'Rejected');reload('approvals')}catch(e){toast(e.message)}};
+function renderMaterial(){$('#tab-material').innerHTML=`<div class="card"><h3>Material stock</h3><table><tr><th>Material</th><th>Balance</th><th>Status</th></tr>
+ ${data.materials.map(m=>`<tr><td><b>${esc(m.name)}</b><br><span class="meta">${esc(m.unit)}</span></td><td><b>${m.balance}</b> ${esc(m.unit)}</td><td>${Number(m.balance)<=Number(m.low_threshold)?'<span class="pill low">Low stock</span>':'<span class="pill approved">OK</span>'}</td></tr>`).join('')||'<tr><td>No materials. Admin adds in Admin tab.</td></tr>'}</table>
+ <p class="tiny">Stock deducts only when admin approves a daily entry.</p></div>`}
+function renderStatus(){
+ const bySite=data.sites.map(s=>{const es=data.entries.filter(e=>e.site_id===s.id&&e.approval==='approved');
+  const done=es.filter(e=>e.work_status==='Completed').length,pct=es.length?Math.round(done/es.length*100):0;
+  const last=es[0];return {s,pct,last,count:es.length}});
+ $('#tab-status').innerHTML=`<h3>Working Status</h3><div class="grid2">${bySite.map(x=>`<div class="card"><h3>${esc(x.s.name)}</h3>
+  <p class="meta">${x.count} approved entries${x.last?`<br>Last: ${esc(x.last.block||'')} · ${esc(x.last.area||'')} · ${esc(x.last.work_status)}`:''}</p>
+  <div class="progress"><i style="width:${x.pct}%"></i></div><p><b>${x.pct}%</b> completed entries</p></div>`).join('')||'<div class="card muted">No sites yet. Admin adds site in Admin tab.</div>'}</div>`}
+function renderRequirements(){$('#tab-requirements').innerHTML=`<h3>Requirements</h3>${data.requirements.map(r=>`<div class="card">
+ <div class="row" style="justify-content:space-between"><h3>${esc(r.item)}</h3><span class="pill ${r.status}">${r.status}</span></div>
+ <p class="meta">${esc(r.profiles?.full_name||'')} · ${esc(r.sites?.name||'')} · Qty ${esc(r.qty||'')}</p><p>${esc(r.note||'')}</p>
+ ${isAdmin()&&r.status==='pending'?`<div class="row"><button class="primary" onclick="decideReq('${r.id}','approved')">Approve</button><button class="danger" onclick="decideReq('${r.id}','rejected')">Reject</button></div>`:''}</div>`).join('')||'<div class="card muted">No requirements.</div>'}`}
+window.decideReq=async(id,status)=>{try{await rest(`/requirements?id=eq.${id}`,{method:'PATCH',body:JSON.stringify({status})});reload('requirements')}catch(e){toast(e.message)}};
+function renderApprovals(){if(!isSuper()){$('#tab-approvals').innerHTML='';return}
+ const pe=data.entries.filter(e=>e.approval==='pending'),pa=data.attendance.filter(a=>a.status==='pending');
+ $('#tab-approvals').innerHTML=`<h3>Approvals</h3><div class="card"><h3>Attendance pending (${pa.length})</h3>
+ ${pa.map(a=>`<p><b>${esc(memberName(a.worker_id))}</b>${idBadge(a.worker_id)} · ${a.mark} · ${a.att_date} ${isAdmin()?`<button class="primary" onclick="decideAttendance('${a.id}','approved')">Approve</button>`:''}</p>`).join('')||'<p class="muted">None</p>'}</div>
+ ${pe.length?pe.map(e=>entryCard(e,true)).join(''):'<div class="card muted">No daily entries pending.</div>'}
+ <div class="card"><h3>Requirements pending</h3>${data.requirements.filter(r=>r.status==='pending').map(r=>`<p><b>${esc(r.item)}</b> · ${esc(r.qty||'')}</p>`).join('')||'<p class="muted">None</p>'}</div>
+ <div class="card"><h3>Members pending</h3>${data.members.filter(m=>m.status==='pending').map(m=>`<p><b>${esc(m.profiles.full_name)}</b> · ${esc(m.profiles.email)} · ${esc(m.role)}</p>`).join('')||'<p class="muted">None</p>'}</div>`}
+/* Files temporary distribution */
+function fileRow(f){const targets=f.file_targets||[],done=targets.filter(t=>t.downloaded_at),pending=targets.filter(t=>!t.downloaded_at);
+ const mine=targets.find(t=>t.user_id===me.id),erased=f.status==='erased';
+ const nm=t=>`${esc(memberName(t.user_id))}${memberEmp(t.user_id)?' (ID '+esc(memberEmp(t.user_id))+')':''}`;
+ let action=mine?.downloaded_at?'<button disabled>Downloaded ✓ · saved on your phone</button>'
+  :erased?'<span class="pill rejected">Erased from cloud — ask admin to re-upload</span>'
+  :mine?`<button class="primary" onclick="downloadFile('${f.id}')">⬇ Download to phone (one-time)</button>`:'<span class="meta">Not shared with you</span>';
+ return `<div class="card"><div class="row" style="justify-content:space-between"><h3>${esc(f.title)}</h3>
+ <span class="pill ${erased?'approved':'pending'}">${erased?'Delivered · erased from cloud':'In cloud · waiting downloads'}</span></div>
+ <p class="meta">${esc(f.sites?.name||'Company')} · ${esc(f.category)} · ${esc(f.file_name)} · ${f.size_bytes?Math.round(f.size_bytes/1024)+' KB':''} · ${f.created_at?.slice(0,10)}${erased?` · erased (${esc(f.erase_reason||'')})`:` · expires ${esc(f.expires_at?.slice(0,10)||'')}`}</p>
+ <p class="meta"><b>Downloaded ${done.length}/${targets.length}</b>${done.length?': '+done.map(nm).join(', '):''}</p>
+ ${isAdmin()&&pending.length?`<p class="meta"><b>Pending:</b> ${pending.map(nm).join(', ')}</p>`:''}
+ <div class="row wrap">${action}${isAdmin()&&!erased?`<button class="danger" onclick="eraseFile('${f.id}')">Erase from cloud now</button>`:''}</div></div>`}
+function renderFiles(){const approved=data.members.filter(m=>m.status==='approved'&&m.user_id!==me.id);
+ $('#tab-files').innerHTML=`<h3>Files / Drawings</h3><div class="card muted">Temporary sharing: download once to your phone. When everyone it was sent to has downloaded, cloud copy erases automatically.</div>
+ ${isAdmin()?`<div class="card"><h3>Upload file (admin)</h3><div class="grid2">
+  <label>Title<input id="fileTitle" placeholder="Electrical drawing — B Block"></label>
+  <label>Site<select id="fileSite"><option value="">Whole company</option>${data.sites.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select></label>
+  <label>Category<select id="fileCat">${['Drawing','BOQ','Safety','Photo','Document'].map(c=>`<option>${c}</option>`).join('')}</select></label>
+  <label>File<input id="fileInput" type="file" accept=".pdf,image/*,.doc,.docx,.xls,.xlsx,.dwg"></label>
+  <label>Cloud expiry<select id="fileExpiry"><option value="3">3 days</option><option value="7" selected>7 days</option><option value="14">14 days</option><option value="30">30 days</option></select></label></div>
+  <p class="meta"><b>Send to</b> — erases after all download:</p><div class="chips">${approved.map(m=>`<label class="chip"><input type="checkbox" class="file-target" value="${m.user_id}" checked> ${esc(m.profiles.full_name)}${memberEmp(m.user_id)?' · ID '+esc(memberEmp(m.user_id)):''} · ${esc(m.role)}</label>`).join('')||'No other approved members yet'}</div>
+  <button class="primary" onclick="uploadFile()" style="margin-top:10px">Upload & send</button></div>`:''}
+ ${data.files.map(fileRow).join('')||'<div class="card muted">No files yet.</div>'}`}
+window.uploadFile=async()=>{const file=$('#fileInput').files[0];if(!file)return toast('Choose a file first');
+ const targets=$$('.file-target:checked').map(x=>x.value);if(!targets.length)return toast('Select target users');
+ try{const fileId=crypto.randomUUID(),path=`${company.id}/${fileId}-${file.name.replace(/[^\w.\-]+/g,'_')}`;
+  const up=await fetch(`${SB}/storage/v1/object/site-files/${path}`,{method:'POST',headers:{apikey:ANON,Authorization:'Bearer '+session.access_token,'Content-Type':file.type||'application/octet-stream','x-upsert':'false'},body:file});
+  if(!up.ok)throw new Error('Upload failed: '+(await up.text()).slice(0,160));
+  const exp=new Date(Date.now()+Number($('#fileExpiry').value)*864e5).toISOString();
+  const rows=await rest('/files',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify({id:fileId,company_id:company.id,site_id:$('#fileSite').value||null,title:$('#fileTitle').value.trim()||file.name,category:$('#fileCat').value,file_name:file.name,storage_path:path,size_bytes:file.size,uploaded_by:me.id,expires_at:exp})});
+  await rest('/file_targets',{method:'POST',body:JSON.stringify(targets.map(uid=>({file_id:rows[0].id,company_id:company.id,user_id:uid})))});
+  toast(`Sent to ${targets.length} user(s)`);reload('files');
+ }catch(e){toast(e.message)}};
+async function fileAction(id,action){const r=await api('/file-download',{method:'POST',body:JSON.stringify({file_id:id,action})},'/functions/v1');return r}
+window.downloadFile=async id=>{try{
+ const r=await fetch(SB+'/functions/v1/file-download',{method:'POST',headers:{apikey:ANON,Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({file_id:id,action:'download'})});
+ if(!r.ok){const b=await r.json().catch(()=>({}));throw new Error(b.error||'Download failed')}
+ const blob=await r.blob(),f=data.files.find(x=>x.id===id),a=document.createElement('a');
+ a.href=URL.createObjectURL(blob);a.download=f?.file_name||'file';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+ toast(r.headers.get('X-Cloud-Erased')==='1'?'Downloaded ✓ · everyone got it, cloud erased':'Downloaded ✓ · saved on your phone');
+ setTimeout(()=>reload('files'),800)}catch(e){toast(e.message)}};
+window.eraseFile=async id=>{try{await fileAction(id,'erase');toast('Erased from cloud');reload('files')}catch(e){toast(e.message)}};
+/* Reports + backup */
+function reportText(){const ap=data.entries.filter(e=>e.approval==='approved');
+ return `CREWLOG REPORT — ${company.name}\nDate: ${today()}\n\nWork done (approved ${ap.length})\n${ap.map(e=>`- ${e.sites?.name||''} · ${e.block||''} · ${e.area||''}: ${e.work_done}`).join('\n')||'- None'}\n\nLow stock\n${data.materials.filter(m=>Number(m.balance)<=Number(m.low_threshold)).map(m=>`- ${m.name}: ${m.balance} ${m.unit}`).join('\n')||'- None'}\n\nPending: ${data.entries.filter(e=>e.approval==='pending').length} entries, ${data.requirements.filter(r=>r.status==='pending').length} requirements, ${data.attendance.filter(a=>a.status==='pending').length} attendance`}
+function renderReports(){$('#tab-reports').innerHTML=`<div class="card"><h3>Reports</h3><pre>${esc(reportText())}</pre>
+ <div class="row wrap"><button class="primary" onclick="copyReport()">Copy report</button><button onclick="window.print()">Print / PDF</button>
+ ${isAdmin()?'<button onclick="downloadBackup()">⬇ Backup download (JSON)</button>':''}</div>
+ <p class="tiny">Admin: download backup weekly and keep it in Google Drive. Free Supabase has no automatic backup.</p></div>`}
+window.copyReport=async()=>{try{await navigator.clipboard.writeText(reportText());toast('Report copied')}catch{toast('Copy not available')}};
+window.downloadBackup=()=>{const blob=new Blob([JSON.stringify({exported_at:new Date().toISOString(),company,...data},null,2)],{type:'application/json'});
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`crewlog-backup-${today()}.json`;a.click();toast('Backup downloaded')};
+/* Admin */
+function renderAdmin(){if(!isAdmin()){$('#tab-admin').innerHTML='';return}
+ $('#tab-admin').innerHTML=`<div class="card"><h3>Company admin</h3>
+ <p class="meta">Company: <b>${esc(company.name)}</b> · Invite code: <b>${esc(company.invite_code||'')}</b><br>Workers create account, join with this code, you approve role here.</p>
+ <h4>Membership requests</h4>${data.members.filter(m=>m.status==='pending').map(m=>`<div class="card" style="box-shadow:none"><b>${esc(m.profiles.full_name)}</b>
+  <p class="meta">${esc(m.profiles.email)}${memberEmp(m.user_id)?' · ID '+esc(memberEmp(m.user_id)):''}</p>
+  <div class="row wrap"><select id="role-${m.id}" style="width:auto;margin:0">${['worker','supervisor','viewer','admin'].map(r=>`<option ${r===m.role?'selected':''}>${r}</option>`).join('')}</select>
+  <button class="primary" onclick="approveMember('${m.id}')">Approve</button><button class="danger" onclick="rejectMember('${m.id}')">Reject</button></div></div>`).join('')||'<p class="muted">No pending requests.</p>'}
+ <h4>Members</h4><table><tr><th>Name</th><th>Employee ID</th><th>Email</th><th>Role</th></tr>
+ ${data.members.filter(m=>m.status==='approved').map(m=>`<tr><td><b>${esc(m.profiles.full_name)}</b></td><td><b>${esc(memberEmp(m.user_id)||'—')}</b></td><td>${esc(m.profiles.email)}</td><td><span class="pill">${esc(m.role)}</span></td></tr>`).join('')}</table></div>
+ <div class="card"><h3>Sites</h3>${data.sites.map(s=>`<p><b>${esc(s.name)}</b> <span class="meta">${esc(s.location||'')}</span></p>`).join('')||'<p class="muted">No sites.</p>'}
+ <div class="grid2"><label>New site<input id="newSite" placeholder="Site name"></label><label>Location<input id="newSiteLoc" placeholder="Place"></label></div>
+ <button class="primary" onclick="addSite()">Add site</button></div>
+ <div class="card"><h3>Materials</h3><div class="grid2">
+ <label>Material<input id="newMat" placeholder="Tube Light 20W"></label><label>Unit<input id="newMatUnit" value="Nos"></label>
+ <label>Opening balance<input id="newMatBal" type="number" value="0"></label><label>Low-stock below<input id="newMatLow" type="number" value="10"></label></div>
+ <button class="primary" onclick="addMaterial()">Add material</button></div>`}
+window.approveMember=async id=>{try{await rest(`/memberships?id=eq.${id}`,{method:'PATCH',body:JSON.stringify({status:'approved',role:$('#role-'+id).value,approved_by:me.id,approved_at:new Date().toISOString()})});toast('Member approved');reload('admin')}catch(e){toast(e.message)}};
+window.rejectMember=async id=>{try{await rest(`/memberships?id=eq.${id}`,{method:'PATCH',body:JSON.stringify({status:'rejected'})});reload('admin')}catch(e){toast(e.message)}};
+window.addSite=async()=>{try{await rest('/sites',{method:'POST',body:JSON.stringify({company_id:company.id,name:$('#newSite').value.trim(),location:$('#newSiteLoc').value.trim()})});toast('Site added');reload('admin')}catch(e){toast(e.message)}};
+window.addMaterial=async()=>{try{await rest('/materials',{method:'POST',body:JSON.stringify({company_id:company.id,name:$('#newMat').value.trim(),unit:$('#newMatUnit').value||'Nos',balance:Number($('#newMatBal').value||0),low_threshold:Number($('#newMatLow').value||0)})});toast('Material added');reload('admin')}catch(e){toast(e.message)}};
+/* Entry form */
+const machines=['Drill machine','Ladder','Cutter / grinder','Multimeter','Welding machine','Scaffold','Crimping tool','Hammer drill'];
+function materialRow(){const div=document.createElement('div');div.className='material-row';
+ div.innerHTML=`<label>Material<select class="mat-name">${data.materials.map(m=>`<option value="${m.id}" data-name="${esc(m.name)}" data-unit="${esc(m.unit)}">${esc(m.name)}</option>`).join('')}</select></label>
+ <label>Qty<input class="mat-qty" type="number" min="0" step="any" value="1"></label><label>Unit<input class="mat-unit" value="${esc(data.materials[0]?.unit||'Nos')}"></label><button type="button">✕</button>`;
+ div.querySelector('.mat-name').onchange=e=>div.querySelector('.mat-unit').value=e.target.selectedOptions[0].dataset.unit;
+ div.querySelector('button').onclick=()=>div.remove();return div}
+$('#newEntryBtn').onclick=()=>{const f=$('#entryForm');f.reset();f.date.value=today();
+ $('#siteSelect').innerHTML=data.sites.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('');
+ $('#machineChecks').innerHTML=machines.map(m=>`<label><input type="checkbox" value="${esc(m)}">${esc(m)}</label>`).join('');
+ $('#materialRows').innerHTML='';if(data.materials.length)$('#materialRows').append(materialRow());
+ $('#entryDialog').showModal()};
+$('#closeEntry').onclick=()=>$('#entryDialog').close();
+$('#addMaterial').onclick=()=>{if(data.materials.length)$('#materialRows').append(materialRow())};
+$('#entryForm').addEventListener('submit',async e=>{e.preventDefault();const f=new FormData(e.target);
+ try{const rows=await rest('/daily_entries',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify({
+   company_id:company.id,site_id:f.get('site'),worker_id:me.id,entry_date:f.get('date'),block:f.get('block'),area:f.get('area'),
+   work_done:f.get('work'),work_status:f.get('status'),manpower:Number(f.get('manpower')||0),remarks:f.get('remarks'),approval:'pending'})});
+  const entry=rows[0];
+  const mats=$$('.material-row').map(r=>({entry_id:entry.id,material_id:r.querySelector('.mat-name').value,
+    material_name:r.querySelector('.mat-name').selectedOptions[0].dataset.name,qty:Number(r.querySelector('.mat-qty').value||0),unit:r.querySelector('.mat-unit').value})).filter(m=>m.qty>0);
+  if(mats.length)await rest('/entry_materials',{method:'POST',body:JSON.stringify(mats)});
+  const macs=$$('#machineChecks input:checked').map(x=>({entry_id:entry.id,machine_name:x.value}));
+  if(macs.length)await rest('/entry_machines',{method:'POST',body:JSON.stringify(macs)});
+  if(String(f.get('reqItem')||'').trim())await rest('/requirements',{method:'POST',body:JSON.stringify({company_id:company.id,site_id:f.get('site'),requested_by:me.id,entry_id:entry.id,item:f.get('reqItem'),qty:f.get('reqQty'),note:'From daily entry',status:'pending'})});
+  $('#entryDialog').close();toast('Entry submitted for admin approval');reload('log');
+ }catch(err){toast(err.message)}});
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+boot();
