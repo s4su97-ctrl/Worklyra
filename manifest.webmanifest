@@ -1,1 +1,1 @@
-{"background_color":"#0f2a3d","description":"Daily log, attendance, material, working status and approvals for any site company.","display":"standalone","name":"CrewLog","short_name":"CrewLog","start_url":".","theme_color":"#0f2a3d"}
+{"background_color": "#0f2a3d", "description": "Attendance, log and material.", "display": "standalone", "name": "CrewLog", "short_name": "CrewLog", "start_url": ".", "theme_color": "#0f2a3d", "icons": [{"src": "logo.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}]}

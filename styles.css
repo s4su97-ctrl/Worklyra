@@ -102,3 +102,45 @@ main{flex:1;min-height:0;width:100%;max-width:1040px;margin:0 auto;padding:10px 
  #tab-attendance label{margin:7px 0}
 }
 @media(max-width:720px){.cal-actions{flex-wrap:nowrap}.cal-actions button{min-width:0;padding:9px 4px;font-size:13px}}
+
+/* Simple friendly UI */
+.logo{background:none;box-shadow:none;overflow:hidden;padding:0}
+.logo svg{width:100%;height:100%;display:block}
+button{min-height:48px;font-size:15px}
+.tabs button{min-height:44px;padding:10px 16px}
+input,select,textarea{min-height:48px;font-size:16px}
+.login-card{padding:28px 24px}
+.brand h1{font-size:36px}
+.cal-actions button{min-height:52px;font-size:15px}
+.cal-day{min-height:40px}
+.card h3{font-size:18px}
+
+/* Settings + dark mode */
+.setting-row{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:11px 0;border-bottom:1px solid #e5edf1}
+.setting-row:last-child{border-bottom:0}
+.setting-row span{color:#607583}.setting-row b{text-align:right;word-break:break-word}
+.setting-row button{min-width:76px}
+body.dark{background:#0b1620;color:#e8f1f5}
+body.dark .card,body.dark .stat,body.dark .cal-card,body.dark .login-card{background:#132635;border-color:#244154;color:#e8f1f5;box-shadow:none}
+body.dark .hero{background:linear-gradient(135deg,#132635,#173a34);border-color:#244154}
+body.dark button{background:#173044;border-color:#2b4a61;color:#e8f1f5}
+body.dark .primary{background:#0f766e;border-color:#0f766e;color:#fff}
+body.dark input,body.dark select,body.dark textarea{background:#0f2233;border-color:#2b4a61;color:#e8f1f5}
+body.dark label{color:#b9cdd8}
+body.dark .meta,body.dark .muted,body.dark .tiny,body.dark .stat span,body.dark .setting-row span{color:#9fb6c4}
+body.dark .setting-row{border-color:#244154}
+body.dark th,body.dark td{border-color:#244154}
+body.dark .cal-summary div{background:#0f2233}
+body.dark .cal-day{background:#1b3448;color:#dbe9f1}
+body.dark .cal-day.present{background:#22c55e;color:#fff}body.dark .cal-day.absent{background:#ef4444;color:#fff}body.dark .cal-day.half{background:#f59e0b;color:#fff}
+body.dark .chip{background:#173a34;border-color:#24544c}
+body.dark .demo-box{background:#173a34;border-color:#24544c}
+body.dark dialog{background:#132635;color:#e8f1f5}
+body.dark .checks label{background:#0f2233;border-color:#244154}
+/* Corporate finish */
+body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;letter-spacing:0}
+.login-card{border-radius:18px}.card,.cal-card{border-radius:14px;box-shadow:0 2px 10px #16364a0a}
+.hero{border-radius:14px;background:#fff}.stat{border-radius:12px}
+button{border-radius:10px}.tabs button{border-radius:10px}
+input,select,textarea{border-radius:10px}
+.brand h1,.hero h2{letter-spacing:-.02em}

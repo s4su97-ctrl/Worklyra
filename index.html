@@ -1,55 +1,52 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0f2a3d"><title>CrewLog — Daily Log, Material & Approvals</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 rx=%2224%22 fill=%22%230f766e%22/><text x=%2250%22 y=%2266%22 font-size=%2242%22 text-anchor=%22middle%22 fill=%22white%22 font-family=%22sans-serif%22 font-weight=%22bold%22>CL</text></svg>">
+<meta name="theme-color" content="#0f2a3d"><title>CrewLog</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Crect%20width%3D%22100%22%20height%3D%22100%22%20rx%3D%2224%22%20fill%3D%22%230f2a3d%22%2F%3E%3Cpath%20d%3D%22M70%2030a26%2026%200%201%200%200%2040%22%20fill%3D%22none%22%20stroke%3D%22%23ffffff%22%20stroke-width%3D%2211%22%20stroke-linecap%3D%22round%22%2F%3E%3Cpath%20d%3D%22M38%2051l9%209%2020-22%22%20fill%3D%22none%22%20stroke%3D%22%23f59e0b%22%20stroke-width%3D%2210%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E">
 <link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="styles.css">
 </head><body>
 <div id="loginView" class="login-wrap"><section class="login-card">
- <div class="brand"><div class="logo">CL</div><div><h1>CrewLog</h1><p>Daily log · Material · Working status</p></div></div>
- <p class="muted">One common app for any company and any site. <b>Email login</b>; admin approves membership and role. Employee / member ID is optional to join, shown for identification.</p>
- <div id="setupNotice" class="demo-box hidden"><b>Backend setup pending</b><p class="tiny">Supabase project is being connected. This page will go live with real email login once config is added.</p></div>
+ <div class="brand"><div class="logo" aria-label="CrewLog logo"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="24" fill="#0f2a3d"/><path d="M70 30a26 26 0 1 0 0 40" fill="none" stroke="#ffffff" stroke-width="11" stroke-linecap="round"/><path d="M38 51l9 9 20-22" fill="none" stroke="#f59e0b" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div><h1>CrewLog</h1><p>Attendance · Log · Material</p></div></div>
+ <div id="setupNotice" class="demo-box hidden"><b>Setup pending</b></div>
  <form id="authForm">
   <label>Your name<input name="name" placeholder="Full name" autocomplete="name"></label>
   <label>Email<input name="email" type="email" required placeholder="you@company.com" autocomplete="email"></label>
   <label>Password<input name="password" type="password" required minlength="6" placeholder="Your password" autocomplete="current-password"></label>
-  <label>Employee / member ID <span class="tiny">(optional · for identification)</span><input name="employeeId" placeholder="e.g. ULCCS member ID, if available"></label>
+  <label>ID <span class="tiny">(optional)</span><input name="employeeId" placeholder="Member ID"></label>
   <div class="row wrap"><button class="primary big" type="submit">Login</button>
   <button class="big" type="button" id="signupBtn">Create account</button></div>
-  <p class="tiny">New account: create account, confirm email if asked, then login. First admin creates the company inside; workers join with the company invite code and wait for admin approval.</p>
  </form>
 </section></div>
 
 <div id="setupView" class="login-wrap hidden"><section class="login-card">
- <div class="brand"><div class="logo">CL</div><div><h1>Your company</h1><p id="setupUser"></p></div></div>
- <div id="pendingBox" class="demo-box hidden"><b>Membership pending admin approval</b>
- <p class="tiny">Your join request is sent. Admin must approve your role before you can see company data.</p>
- <button class="primary" id="refreshSetup">Check again</button></div>
- <form id="createCompanyForm"><h3>Create company (first admin)</h3>
-  <label>Company name<input name="companyName" required placeholder="Company / contractor name"></label>
-  <label>First site name<input name="siteName" placeholder="e.g. Medical College Block"></label>
-  <button class="primary big" type="submit">Create company & become admin</button></form>
- <form id="joinCompanyForm"><h3>Join existing company</h3>
-  <label>Company invite code<input name="inviteCode" required placeholder="Code from your admin"></label>
-  <label>Requested role<select name="role"><option value="worker">Worker</option><option value="supervisor">Supervisor / Engineer</option><option value="viewer">Viewer</option></select></label>
-  <button class="big" type="submit">Send join request</button></form>
+ <div class="brand"><div class="logo" aria-label="CrewLog logo"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="24" fill="#0f2a3d"/><path d="M70 30a26 26 0 1 0 0 40" fill="none" stroke="#ffffff" stroke-width="11" stroke-linecap="round"/><path d="M38 51l9 9 20-22" fill="none" stroke="#f59e0b" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div><h1>Your company</h1><p id="setupUser"></p></div></div>
+ <div id="pendingBox" class="demo-box hidden"><b>Waiting for admin approval</b>
+ <button class="primary" id="refreshSetup">Check</button></div>
+ <form id="createCompanyForm"><h3>Create company</h3>
+  <label>Company name<input name="companyName" required placeholder="Company name"></label>
+  <label>First site name<input name="siteName" placeholder="Site name"></label>
+  <button class="primary big" type="submit">Create</button></form>
+ <form id="joinCompanyForm"><h3>Join company</h3>
+  <label>Invite code<input name="inviteCode" required placeholder="Invite code"></label>
+  <label>Role<select name="role"><option value="worker">Worker</option><option value="supervisor">Supervisor</option><option value="viewer">Viewer</option></select></label>
+  <button class="big" type="submit">Join</button></form>
  <button id="setupLogout" style="margin-top:14px">Logout</button>
 </section></div>
 
 <div id="appView" class="hidden">
  <header class="topbar">
-  <div class="brand small"><div class="logo">CL</div><div><b>CrewLog</b><span id="companyLine"></span></div></div>
+  <div class="brand small"><div class="logo" aria-label="CrewLog logo"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="24" fill="#0f2a3d"/><path d="M70 30a26 26 0 1 0 0 40" fill="none" stroke="#ffffff" stroke-width="11" stroke-linecap="round"/><path d="M38 51l9 9 20-22" fill="none" stroke="#f59e0b" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div><b>CrewLog</b><span id="companyLine"></span></div></div>
   <div class="userbox"><div><b id="userName"></b><span id="userRole"></span></div><button id="logoutBtn">Logout</button></div>
  </header>
  <main>
-  <section class="hero"><div><p class="eyebrow" id="todayLine"></p><h2>Today at site</h2><p id="heroSub" class="muted"></p></div>
-  <button id="newEntryBtn" class="primary">+ Daily entry</button></section>
+  <section class="hero"><div><p class="eyebrow" id="todayLine"></p><h2>Today</h2><p id="heroSub" class="muted"></p></div>
+  <button id="newEntryBtn" class="primary">+ Entry</button></section>
   <section class="stats" id="stats"></section>
   <nav class="tabs" id="tabs">
-   <button data-tab="attendance">Attendance</button><button data-tab="log" class="active">Daily Log</button>
-   <button data-tab="material">Material</button><button data-tab="status">Working Status</button>
-   <button data-tab="requirements">Requirements</button><button data-tab="approvals">Approvals <span id="approvalBadge" class="badge"></span></button>
-   <button data-tab="files">Files / Drawings</button><button data-tab="reports">Reports</button><button data-tab="admin">Admin</button>
+   <button data-tab="attendance">Attendance</button><button data-tab="log" class="active">Log</button>
+   <button data-tab="material">Material</button><button data-tab="status">Status</button>
+   <button data-tab="requirements">Needs</button><button data-tab="approvals">Approvals <span id="approvalBadge" class="badge"></span></button>
+   <button data-tab="files">Files</button><button data-tab="reports">Reports</button><button data-tab="admin">Admin</button><button data-tab="settings">Settings</button>
   </nav>
   <div class="slides" id="slides"><div class="slides-track" id="slidesTrack">
    <section id="tab-attendance" class="tabpage" data-page="attendance"></section>
@@ -61,6 +58,7 @@
    <section id="tab-files" class="tabpage" data-page="files"></section>
    <section id="tab-reports" class="tabpage" data-page="reports"></section>
    <section id="tab-admin" class="tabpage" data-page="admin"></section>
+   <section id="tab-settings" class="tabpage" data-page="settings"></section>
   </div><button class="slide-arrow left" id="prevSlide">‹</button><button class="slide-arrow right" id="nextSlide">›</button></div>
   <div class="slide-dots" id="slideDots"></div>
  </main>
@@ -70,20 +68,19 @@
  <div class="dialog-head"><h3>Daily entry</h3><button type="button" id="closeEntry">✕</button></div>
  <div class="grid2"><label>Date<input type="date" name="date" required></label>
  <label>Site<select name="site" id="siteSelect"></select></label>
- <label>Block / Building<input name="block" placeholder="A Block" required></label>
- <label>Floor / Room<input name="area" placeholder="2nd floor · Room 204" required></label></div>
- <label>Work done<textarea name="work" rows="3" required></textarea></label>
+ <label>Block<input name="block" placeholder="A Block" required></label>
+ <label>Floor / Room<input name="area" placeholder="2nd floor" required></label></div>
+ <label>Work<textarea name="work" rows="3" required></textarea></label>
  <div class="grid2"><label>Status<select name="status"><option>Ongoing</option><option>Completed</option><option>Pending</option><option>Blocked</option></select></label>
  <label>Manpower<input type="number" name="manpower" min="0" value="2"></label></div>
- <h4>Used materials</h4><div id="materialRows"></div>
- <button type="button" id="addMaterial" class="ghost">+ Add material</button>
- <p class="tiny">Stock deducts only after admin approval.</p>
- <h4>Machines / tools used</h4><div class="checks" id="machineChecks"></div>
- <h4>Requirements</h4><div class="grid2">
- <label>Needed item<input name="reqItem" placeholder="DB 6-way TPN / ladder"></label>
- <label>Qty / note<input name="reqQty" placeholder="4 Nos · urgent"></label></div>
+ <h4>Materials used</h4><div id="materialRows"></div>
+ <button type="button" id="addMaterial" class="ghost">+ Material</button>
+ <h4>Machines</h4><div class="checks" id="machineChecks"></div>
+ <h4>Needs</h4><div class="grid2">
+ <label>Item needed<input name="reqItem" placeholder="Item"></label>
+ <label>Qty<input name="reqQty" placeholder="Qty"></label></div>
  <label>Remarks<textarea name="remarks" rows="2"></textarea></label>
- <button class="primary big" type="submit">Submit for approval</button>
+ <button class="primary big" type="submit">Submit</button>
 </form></dialog>
 <div id="toast" class="toast hidden"></div>
 <script src="config.js"></script><script src="app.js"></script>
