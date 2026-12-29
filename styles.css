@@ -261,3 +261,21 @@ body.dark .hist-day.active{background:#0f766e;color:#fff}
 .tabpage{contain:layout paint}
 .bottom-nav-item{transition:background .18s,color .18s}
 @media(prefers-reduced-motion:reduce){.slides-track{transition:none!important}}
+
+/* Entry form: tap options first, typing only for Other/custom */
+#entryDialog{width:min(720px,calc(100% - 18px));max-height:94svh}
+#entryForm{padding:18px}
+.entry-hint{margin:2px 0 4px}
+.field{margin:14px 0}
+.field-label{display:block;font-weight:800;font-size:13px;color:#405968;margin-bottom:8px}
+.chip-grid{display:flex;flex-wrap:wrap;gap:7px}
+.opt-chip{min-height:40px;padding:8px 13px;border-radius:999px;background:#f2f7f9;border:1px solid #dbe7ec;color:#24465c;font-size:14px;font-weight:700}
+.opt-chip.selected{background:#0f766e;border-color:#0f766e;color:#fff}
+.opt-chip.other{border-style:dashed}
+.custom-input{margin-top:8px}
+.material-row{grid-template-columns:1.7fr .7fr .7fr auto;margin-top:8px}
+.material-row input,.material-row select{min-height:44px;padding:9px}
+body.dark .field-label{color:#b9cdd8}
+body.dark .opt-chip{background:#0f2233;border-color:#2b4a61;color:#dbe9f1}
+body.dark .opt-chip.selected{background:#0f766e;border-color:#0f766e;color:#fff}
+@media(max-width:720px){#entryForm{padding:16px 14px}.grid2{grid-template-columns:1fr 1fr;gap:9px}.opt-chip{padding:8px 11px;font-size:13px}}

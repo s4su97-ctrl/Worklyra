@@ -1,4 +1,4 @@
--- Worklyra — Supabase schema design (not yet applied)
+-- Worklyra — Supabase schema (applied 2026-12-30 to Worklyra project only)
 -- Email auth via Supabase Auth. Admin approval is mandatory for access.
 -- Company/invite code and employee/member ID are OPTIONAL.
 
@@ -20,6 +20,13 @@ create table profiles (
   email text not null unique,
   full_name text not null,
   employee_id text,                     -- optional: company/member ID e.g. ULCCS member no.
+  phone text,
+  job_role text check (job_role in ('PM','Engineer','Site Engineer','Supervisor','Labour')),
+  trade text check (trade in ('Civil','Mechanical','Electrical','Plumbing','HVAC / MEP','Finishing','Safety','General')),
+  company_name text,
+  site_name text,
+  onboarding_completed boolean not null default false,
+  onboarding_completed_at timestamptz,
   created_at timestamptz default now()
 );
 
@@ -33,6 +40,7 @@ create table memberships (
   invited_by uuid references profiles(id),
   approved_by uuid references profiles(id),
   approved_at timestamptz,
+  created_at timestamptz default now(),
   unique(company_id, user_id)
 );
 
@@ -177,13 +185,13 @@ create table audit_log (
 
 -- Helpers (security definer to avoid RLS recursion)
 create or replace function is_company_member(cid uuid) returns boolean
-language sql security definer stable as $$
+language sql security definer stable set search_path = public as $$
   select exists(select 1 from memberships
     where company_id=cid and user_id=auth.uid() and status='approved');
 $$;
 
 create or replace function has_company_role(cid uuid, roles member_role[]) returns boolean
-language sql security definer stable as $$
+language sql security definer stable set search_path = public as $$
   select exists(select 1 from memberships
     where company_id=cid and user_id=auth.uid() and status='approved' and role = any(roles));
 $$;
@@ -232,8 +240,9 @@ create policy entries_update on daily_entries for update
   using (has_company_role(company_id, array['admin','supervisor']::member_role[])
          or (worker_id=auth.uid() and approval='pending'));
 create policy attendance_insert on attendance for insert
-  with check (worker_id=auth.uid()
-    and has_company_role(company_id, array['admin','supervisor','worker']::member_role[]));
+  with check (has_company_role(company_id, array['admin','supervisor']::member_role[])
+    or (worker_id=auth.uid()
+    and has_company_role(company_id, array['worker']::member_role[])));
 create policy attendance_update on attendance for update
   using (has_company_role(company_id, array['admin','supervisor']::member_role[])
          or (worker_id=auth.uid() and status='pending'));
@@ -268,7 +277,7 @@ create policy file_targets_admin_insert on file_targets for insert
 
 -- Approval RPC: stock deducts ONLY on admin approval, once, in one transaction.
 create or replace function approve_entry(p_entry uuid) returns void
-language plpgsql security definer as $$
+language plpgsql security definer set search_path = public as $$
 declare e daily_entries%rowtype; m record;
 begin
   select * into e from daily_entries where id=p_entry for update;
@@ -330,7 +339,7 @@ create policy profiles_company_read on profiles for select
 
 -- First admin creates company; workers join by invite code (pending approval).
 create or replace function create_company(p_name text, p_site_name text default null, p_employee_id text default null)
-returns companies language plpgsql security definer as $$
+returns companies language plpgsql security definer set search_path = public as $$
 declare c companies%rowtype;
 begin
   if auth.uid() is null then raise exception 'Login required'; end if;
@@ -344,7 +353,7 @@ begin
 end $$;
 
 create or replace function join_company(p_invite_code text, p_role member_role default 'worker', p_employee_id text default null)
-returns memberships language plpgsql security definer as $$
+returns memberships language plpgsql security definer set search_path = public as $$
 declare c companies%rowtype; m memberships%rowtype;
 begin
   if auth.uid() is null then raise exception 'Login required'; end if;
@@ -369,13 +378,28 @@ on conflict (id) do nothing;
 -- (one-time signed URLs only from file-download Edge Function, service role).
 create policy site_files_admin_insert on storage.objects for insert
   with check (bucket_id='site-files'
-    and has_company_role((storage.foldername(name))[1]::uuid, array['admin']::member_role[]));
+    and has_company_role(case when (storage.foldername(name))[1] ~ '^[0-9a-fA-F-]{36}$' then (storage.foldername(name))[1]::uuid end, array['admin']::member_role[]));
 create policy site_files_admin_delete on storage.objects for delete
   using (bucket_id='site-files'
-    and has_company_role((storage.foldername(name))[1]::uuid, array['admin']::member_role[]));
+    and has_company_role(case when (storage.foldername(name))[1] ~ '^[0-9a-fA-F-]{36}$' then (storage.foldername(name))[1]::uuid end, array['admin']::member_role[]));
 create policy site_photos_member_insert on storage.objects for insert
   with check (bucket_id='site-photos'
-    and has_company_role((storage.foldername(name))[1]::uuid, array['admin','supervisor','worker']::member_role[]));
+    and has_company_role(case when (storage.foldername(name))[1] ~ '^[0-9a-fA-F-]{36}$' then (storage.foldername(name))[1]::uuid end, array['admin','supervisor','worker']::member_role[]));
 create policy site_photos_member_read on storage.objects for select
   using (bucket_id='site-photos'
-    and is_company_member((storage.foldername(name))[1]::uuid));
+    and is_company_member(case when (storage.foldername(name))[1] ~ '^[0-9a-fA-F-]{36}$' then (storage.foldername(name))[1]::uuid end));
+
+
+-- Data API grants (RLS above is the real gate; anon gets nothing).
+grant usage on schema public to authenticated, service_role;
+grant select, insert, update, delete on all tables in schema public to authenticated;
+grant all on all tables in schema public to service_role;
+revoke all on all tables in schema public from anon;
+grant execute on function is_company_member(uuid), has_company_role(uuid, member_role[]),
+  approve_entry(uuid), create_company(text,text,text), join_company(text,member_role,text)
+  to authenticated;
+revoke execute on function is_company_member(uuid), has_company_role(uuid, member_role[]),
+  approve_entry(uuid), create_company(text,text,text), join_company(text,member_role,text)
+  from anon, public;
+-- Supabase auto-RLS helper must not be callable via API.
+revoke execute on function public.rls_auto_enable() from anon, authenticated, public;

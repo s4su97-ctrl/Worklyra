@@ -54,7 +54,7 @@ async function loadData(){
 const memberName=id=>data.members.find(m=>m.user_id===id)?.profiles?.full_name||'';
 const memberEmp=id=>data.members.find(m=>m.user_id===id)?.employee_id||data.members.find(m=>m.user_id===id)?.profiles?.employee_id||'';
 const idBadge=id=>memberEmp(id)?` <span class="pill">ID ${esc(memberEmp(id))}</span>`:'';
-function show(view){['loginView','signupView','otpView','setupView','appView'].forEach(v=>$('#'+v).classList.toggle('hidden',v!==view))}
+function show(view){['loginView','signupView','otpView','onboardingView','setupView','appView'].forEach(v=>$('#'+v).classList.toggle('hidden',v!==view))}
 
 function loadDemo(){
  const d=n=>{const x=new Date();x.setDate(x.getDate()-n);return `${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,'0')}-${String(x.getDate()).padStart(2,'0')}`};
@@ -97,7 +97,9 @@ async function boot(){
  if(!session){show('loginView');return}
  try{
   const u=await auth('/user');session.user=u;saveSession(session);
-  await ensureProfile();await loadMembership();
+  await ensureProfile();
+  if(!me.onboarding_completed){openOnboarding();return}
+  await loadMembership();
   if(!membership||membership.status!=='approved'){
    $('#setupUser').textContent=me.full_name+' · '+me.email+(me.employee_id?' · ID '+me.employee_id:'');
    $('#pendingBox').classList.toggle('hidden',!(membership&&membership.status==='pending'));
@@ -360,6 +362,8 @@ function renderSettings(){
   <div class="setting-row"><span>Name</span><b>${esc(me.full_name||'—')}${me.employee_id?' · ID '+esc(me.employee_id):''}</b></div>
   <div class="setting-row"><span>Email</span><b>${esc(me.email||'—')}</b></div>
   <div class="setting-row"><span>Company</span><b>${esc(company.name||'—')}</b></div>
+  <div class="setting-row"><span>Role / Trade</span><b>${esc(me.job_role||role())}${me.trade?' · '+esc(me.trade):''}</b></div>
+  <div class="setting-row"><span>Basic details</span><button class="small-btn" onclick="openOnboarding(true)">View</button></div>
   <div class="setting-row"><span>Dark mode</span><button class="small-btn ${dark?'primary':''}" onclick="toggleTheme()">${dark?'On':'Off'}</button></div>
   <div class="setting-row"><span>Privacy & security</span><button class="small-btn" onclick="resetPassword()">Reset password</button></div></div>
  ${adminHtml()}
@@ -368,32 +372,149 @@ function renderSettings(){
 window.toggleTheme=()=>{const dark=document.body.classList.toggle('dark');localStorage.setItem('worklyra_theme',dark?'dark':'light');renderSettings()};
 window.logout=logout;
 window.resetPassword=async()=>{try{await auth('/recover',{method:'POST',body:JSON.stringify({email:me.email})});toast('Reset email sent')}catch(e){toast(e.message)}};
-/* Entry form */
-const machines=['Drill machine','Ladder','Cutter / grinder','Multimeter','Welding machine','Scaffold','Crimping tool','Hammer drill'];
-function materialRow(){const div=document.createElement('div');div.className='material-row';
- div.innerHTML=`<label>Material<select class="mat-name">${data.materials.map(m=>`<option value="${m.id}" data-name="${esc(m.name)}" data-unit="${esc(m.unit)}">${esc(m.name)}</option>`).join('')}</select></label>
- <label>Qty<input class="mat-qty" type="number" min="0" step="any" value="1"></label><label>Unit<input class="mat-unit" value="${esc(data.materials[0]?.unit||'Nos')}"></label><button type="button">✕</button>`;
- div.querySelector('.mat-name').onchange=e=>div.querySelector('.mat-unit').value=e.target.selectedOptions[0].dataset.unit;
+
+/* Onboarding: basic details once after first login */
+const ONB_ROLES=['PM','Engineer','Site Engineer','Supervisor','Labour'];
+const ONB_TRADES=['Civil','Mechanical','Electrical','Plumbing','HVAC / MEP','Finishing','Safety','General'];
+const onbState={role:'Site Engineer',trade:'General'};
+function renderOnbChips(){
+ const mk=(id,items,key)=>{const box=$(id);box.innerHTML='';items.forEach(x=>{const b=document.createElement('button');b.type='button';b.className='opt-chip'+(onbState[key]===x?' selected':'');b.textContent=x;b.onclick=()=>{onbState[key]=x;renderOnbChips()};box.append(b)})};
+ mk('#onbRoleChips',ONB_ROLES,'role');mk('#onbTradeChips',ONB_TRADES,'trade');
+}
+window.openOnboarding=(fromSettings=false)=>{
+ const saved=PREVIEW?JSON.parse(localStorage.getItem('worklyra_onboarding')||'{}'):{};
+ const f=$('#onboardingForm');
+ f.name.value=saved.name||me?.full_name||'';f.company.value=saved.company||me?.company_name||company?.name||'';
+ f.site.value=saved.site||me?.site_name||data.sites[0]?.name||'';f.employeeId.value=saved.employeeId||me?.employee_id||'';
+ f.phone.value=saved.phone||me?.phone||'';
+ onbState.role=saved.role||me?.job_role||'Site Engineer';onbState.trade=saved.trade||me?.trade||'General';
+ renderOnbChips();$('#onboardingBack').classList.toggle('hidden',!fromSettings);show('onboardingView');
+};
+$('#onboardingBack').onclick=()=>show('appView');
+$('#onboardingForm').addEventListener('submit',async e=>{
+ e.preventDefault();const f=new FormData(e.target);
+ const details={name:String(f.get('name')||'').trim(),role:onbState.role,trade:onbState.trade,
+  company:String(f.get('company')||'').trim(),site:String(f.get('site')||'').trim(),
+  employeeId:String(f.get('employeeId')||'').trim(),phone:String(f.get('phone')||'').trim()};
+ if(!details.name)return toast('Name enter cheyyu');
+ if(PREVIEW){localStorage.setItem('worklyra_onboarding',JSON.stringify(details));
+  Object.assign(me,{full_name:details.name,job_role:details.role,trade:details.trade,company_name:details.company,site_name:details.site,employee_id:details.employeeId,phone:details.phone,onboarding_completed:true});
+  toast('Basic details saved');renderApp();show('appView');switchTab('settings');return}
+ try{
+  await rest(`/profiles?id=eq.${me.id}`,{method:'PATCH',body:JSON.stringify({
+   full_name:details.name,employee_id:details.employeeId||null,phone:details.phone||null,
+   job_role:details.role,trade:details.trade,company_name:details.company||null,site_name:details.site||null,
+   onboarding_completed:true,onboarding_completed_at:new Date().toISOString()})});
+  Object.assign(me,{full_name:details.name,employee_id:details.employeeId,phone:details.phone,job_role:details.role,trade:details.trade,company_name:details.company,site_name:details.site,onboarding_completed:true});
+  toast('Basic details saved');boot();
+ }catch(err){toast(/onboarding|job_role|trade|phone|company_name|site_name|column/i.test(err.message)?'Database setup pending: onboarding.sql Supabase SQL Editor-il run cheyyu':err.message)}
+});
+/* Entry form: options first for every site trade, typing only for Other/custom */
+const ENTRY_OPTIONS={
+ Civil:{activities:['Excavation','PCC / RCC concreting','Shuttering','Steel fixing','Block / brick work','Plastering','Waterproofing','Flooring / tiling','Painting','Door / window fixing','False ceiling','Cleaning / shifting'],
+  materials:['Cement','Sand','Aggregate','Steel rod','Blocks / bricks','Tiles','Paint','Waterproofing chemical','Plywood','Screws / nails'],
+  machines:['Concrete mixer','Vibrator','Tower crane','JCB / excavator','Cutting machine','Drill machine','Ladder','Scaffold','Wheelbarrow'],
+  needs:['Cement','Sand','Aggregate','Steel','Blocks','Tiles','Paint','Water','Labour','Scaffold']},
+ Mechanical:{activities:['Fabrication','Welding','Cutting / grinding','Pipe fitting','Duct fabrication','Equipment erection','Alignment','Bolt tightening','Painting / coating','Testing / commissioning','Maintenance / repair'],
+  materials:['MS plate','Angle / channel','Welding rod','Bolts / nuts','Gasket','Paint','Cutting disc','Grinding disc','Pipe','Flange'],
+  machines:['Welding machine','Angle grinder','Gas cutter','Drill machine','Chain pulley','Crane / hydra','Air compressor','Measuring tools'],
+  needs:['Welding rod','Cutting disc','Bolts','Gas cylinder','Crane','Scaffold','Labour','Spare parts']},
+ Electrical:{activities:['Conduit laying','Wiring','Cable laying','DB fixing','DB dressing','Switch / socket fixing','Light fixing','Fan fixing','Earthing','Testing / charging','Fault repair'],
+  materials:['Wire','Cable','Conduit pipe','Switch / socket','MCB / RCCB','DB box','Light fitting','Ceiling fan','Lugs / glands','Insulation tape'],
+  machines:['Drill machine','Hammer drill','Multimeter','Crimping tool','Cutter / grinder','Ladder','Scaffold','Megger'],
+  needs:['Wire','Cable','Switch / socket','MCB','Light fitting','Fan','Ladder','Scaffold','Labour']},
+ Plumbing:{activities:['Pipe laying','Pipe jointing','Drainage work','Water supply line','Sanitary fixing','Tap / valve fixing','Pump installation','Leak repair','Pressure testing','Cleaning / flushing'],
+  materials:['PVC / CPVC pipe','UPVC pipe','Elbow / tee','Valve','Tap','Sanitary items','Solvent cement','Teflon tape','Clamps'],
+  machines:['Pipe cutter','Threading machine','Drill machine','Heat gun','Pressure pump','Ladder','Wrench set'],
+  needs:['Pipe','Fittings','Valve','Tap','Sanitary items','Pump','Labour','Scaffold']},
+ 'HVAC / MEP':{activities:['Duct installation','Duct insulation','Copper piping','AC indoor fixing','AC outdoor fixing','AHU / FCU installation','Ventilation work','Fire fighting pipe','Sprinkler fixing','Testing / commissioning','Maintenance / repair'],
+  materials:['GI duct sheet','Insulation','Copper pipe','Refrigerant gas','GI pipe','Sprinkler','Valve','Flange','Supports / clamps'],
+  machines:['Duct cutter','Welding machine','Drill machine','Vacuum pump','Pressure gauge','Ladder','Scaffold','Chain pulley'],
+  needs:['Duct material','Insulation','Copper pipe','Gas','Sprinkler','Valve','Scaffold','Labour']},
+ Finishing:{activities:['Painting','Putty work','Tiling','Flooring','False ceiling','Carpentry','Door / window fixing','Glass work','Polishing','Cleaning'],
+  materials:['Paint','Putty','Tiles','Adhesive','Gypsum board','Plywood','Laminate','Glass','Screws / nails'],
+  machines:['Drill machine','Cutter / grinder','Sander','Ladder','Scaffold','Paint sprayer'],
+  needs:['Paint','Putty','Tiles','Adhesive','Plywood','Glass','Labour','Scaffold']},
+ Safety:{activities:['Safety inspection','Toolbox talk','Barricading','Scaffold inspection','Housekeeping','PPE checking','Fire extinguisher checking','Sign board fixing','Incident follow-up'],
+  materials:['Safety net','Barricade tape','Sign board','PPE','Fire extinguisher','Safety rope','Cones'],
+  machines:['Ladder','Scaffold','Measuring tape','Camera / phone'],
+  needs:['PPE','Safety net','Sign board','Barricade','Fire extinguisher','Labour']},
+ General:{activities:['Material shifting','Loading / unloading','Cleaning','Site preparation','Measurement / marking','Inspection','Supervision','Repair work','Other work'],
+  materials:['Cement','Sand','Steel','Pipe','Wire','Paint','Screws / nails','Cleaning items'],
+  machines:['Drill machine','Ladder','Scaffold','Crane / hydra','JCB / excavator','Wheelbarrow','Hand tools'],
+  needs:['Material','Labour','Crane','Scaffold','Ladder','Water','Power','Transport']}
+};
+const AREAS=['Ground floor','1st floor','2nd floor','3rd floor','4th floor','Terrace','Basement','Room','Passage','Toilet','Kitchen','Hall','Staircase','Lift area','Outside','Parking','Other'];
+const BLOCKS=['A Block','B Block','C Block','Main Block','TQ Block','Hostel Block','Office Block','Other'];
+const STATUSES=['Ongoing','Completed','Pending','Blocked'];
+const REMARKS=['Work completed','Work in progress','Material shortage','Labour shortage','Waiting for approval','Waiting for drawing','Power / water issue','Weather issue','Safety issue','Inspection pending','No remarks','Other'];
+const entryState={trade:'Civil',activity:'',status:'Ongoing',manpower:2,materials:new Set(),machines:new Set(),needs:new Set(),remarks:new Set()};
+function chip(label,selected,fn,other=false){const b=document.createElement('button');b.type='button';b.className='opt-chip'+(selected?' selected':'')+(other?' other':'');b.textContent=label;b.onclick=fn;return b}
+function renderChips(id,items,isSel,onPick,otherLabel='Other'){const box=$(id);box.innerHTML='';items.forEach(x=>box.append(chip(x,isSel(x),()=>onPick(x))));if(otherLabel)box.append(chip(otherLabel,isSel('Other'),()=>onPick('Other'),true))}
+function toggleSet(set,x){set.has(x)?set.delete(x):set.add(x)}
+function renderEntryOptions(){
+ const o=ENTRY_OPTIONS[entryState.trade];
+ renderChips('#tradeChips',Object.keys(ENTRY_OPTIONS),x=>entryState.trade===x,x=>{entryState.trade=x;entryState.activity='';entryState.materials.clear();entryState.machines.clear();entryState.needs.clear();renderEntryOptions()},null);
+ renderChips('#activityChips',o.activities,x=>entryState.activity===x,x=>{entryState.activity=x;$('#activityCustom').classList.toggle('hidden',x!=='Other');renderEntryOptions()});
+ renderChips('#statusChips',STATUSES,x=>entryState.status===x,x=>{entryState.status=x;renderEntryOptions()},null);
+ renderChips('#manpowerChips',[1,2,3,4,5,6,8,10],x=>entryState.manpower===x,x=>{entryState.manpower=x;$('#manpowerCustom').classList.toggle('hidden',x!=='Other');renderEntryOptions()});
+ renderChips('#materialChips',o.materials,x=>entryState.materials.has(x),x=>{toggleSet(entryState.materials,x);renderEntryOptions()});
+ renderChips('#machineChips',o.machines,x=>entryState.machines.has(x),x=>{toggleSet(entryState.machines,x);$('#machineCustom').classList.toggle('hidden',!entryState.machines.has('Other'));renderEntryOptions()});
+ renderChips('#needChips',o.needs,x=>entryState.needs.has(x),x=>{toggleSet(entryState.needs,x);const custom=entryState.needs.has('Other');$('#needCustom').classList.toggle('hidden',!custom);$('#needQty').classList.toggle('hidden',entryState.needs.size===0);renderEntryOptions()});
+ renderChips('#remarkChips',REMARKS,x=>entryState.remarks.has(x),x=>{toggleSet(entryState.remarks,x);$('#remarkCustom').classList.toggle('hidden',!entryState.remarks.has('Other'));renderEntryOptions()});
+}
+function fillAreaSelects(){
+ $('#blockSelect').innerHTML=BLOCKS.map(x=>`<option>${esc(x)}</option>`).join('');
+ $('#areaSelect').innerHTML=AREAS.map(x=>`<option>${esc(x)}</option>`).join('');
+ $('#blockSelect').onchange=e=>$('#blockCustom').classList.toggle('hidden',e.target.value!=='Other');
+ $('#areaSelect').onchange=e=>$('#areaCustom').classList.toggle('hidden',e.target.value!=='Other');
+}
+function materialRow(name=''){const div=document.createElement('div');div.className='material-row';
+ const stock=data.materials.find(m=>m.name.toLowerCase()===name.toLowerCase());
+ div.innerHTML=`<input class="mat-name" placeholder="Type material" value="${esc(name)}" data-id="${stock?stock.id:''}">
+ <input class="mat-qty" type="number" min="0" step="any" value="1" aria-label="Qty">
+ <select class="mat-unit">${['Nos','Kg','Bag','Mtr','Sq.ft','Sq.m','Ltr','Box','Set','Load'].map(u=>`<option ${stock&&stock.unit===u?'selected':''}>${u}</option>`).join('')}</select>
+ <button type="button" aria-label="Remove">✕</button>`;
  div.querySelector('button').onclick=()=>div.remove();return div}
+function syncMaterialRows(){
+ const existing=new Map($$('#materialRows .material-row').map(r=>[r.querySelector('.mat-name').value,r]));
+ $('#materialRows').innerHTML='';
+ entryState.materials.forEach(name=>{if(name!=='Other')$('#materialRows').append(existing.get(name)||materialRow(name))});
+ if(entryState.materials.has('Other'))$('#materialRows').append(existing.get('')||materialRow(''));
+}
+const _renderEntryOptions=renderEntryOptions;
+renderEntryOptions=function(){_renderEntryOptions();syncMaterialRows()};
 $('#newEntryBtn').onclick=()=>{const f=$('#entryForm');f.reset();f.date.value=today();
+ Object.assign(entryState,{trade:'Civil',activity:'',status:'Ongoing',manpower:2});
+ entryState.materials.clear();entryState.machines.clear();entryState.needs.clear();entryState.remarks.clear();
+ ['#activityCustom','#blockCustom','#areaCustom','#manpowerCustom','#machineCustom','#needCustom','#needQty','#remarkCustom'].forEach(s=>$(s).classList.add('hidden'));
  $('#siteSelect').innerHTML=data.sites.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('');
- $('#machineChecks').innerHTML=machines.map(m=>`<label><input type="checkbox" value="${esc(m)}">${esc(m)}</label>`).join('');
- $('#materialRows').innerHTML='';if(data.materials.length)$('#materialRows').append(materialRow());
+ fillAreaSelects();$('#materialRows').innerHTML='';renderEntryOptions();
  $('#entryDialog').showModal()};
 $('#closeEntry').onclick=()=>$('#entryDialog').close();
-$('#addMaterial').onclick=()=>{if(data.materials.length)$('#materialRows').append(materialRow())};
+$('#addMaterial').onclick=()=>$('#materialRows').append(materialRow(''));
 $('#entryForm').addEventListener('submit',async e=>{e.preventDefault();const f=new FormData(e.target);
+ const activity=entryState.activity==='Other'?$('#activityCustom').value.trim():entryState.activity;
+ if(!activity)return toast('Work / activity select cheyyu');
+ const block=$('#blockSelect').value==='Other'?$('#blockCustom').value.trim():$('#blockSelect').value;
+ const area=$('#areaSelect').value==='Other'?$('#areaCustom').value.trim():$('#areaSelect').value;
+ const manpower=entryState.manpower==='Other'?Number($('#manpowerCustom').value||0):entryState.manpower;
+ const remarks=[...entryState.remarks].filter(x=>x!=='Other'&&x!=='No remarks');
+ if(entryState.remarks.has('Other')&&$('#remarkCustom').value.trim())remarks.push($('#remarkCustom').value.trim());
  try{const rows=await rest('/daily_entries',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify({
-   company_id:company.id,site_id:f.get('site'),worker_id:me.id,entry_date:f.get('date'),block:f.get('block'),area:f.get('area'),
-   work_done:f.get('work'),work_status:f.get('status'),manpower:Number(f.get('manpower')||0),remarks:f.get('remarks'),approval:'pending'})});
+   company_id:company.id,site_id:f.get('site'),worker_id:me.id,entry_date:f.get('date'),block,area,
+   work_done:`${entryState.trade} — ${activity}`,work_status:entryState.status,manpower,remarks:remarks.join(' · '),approval:'pending'})});
   const entry=rows[0];
-  const mats=$$('.material-row').map(r=>({entry_id:entry.id,material_id:r.querySelector('.mat-name').value,
-    material_name:r.querySelector('.mat-name').selectedOptions[0].dataset.name,qty:Number(r.querySelector('.mat-qty').value||0),unit:r.querySelector('.mat-unit').value})).filter(m=>m.qty>0);
+  const mats=$$('.material-row').map(r=>{const name=r.querySelector('.mat-name').value.trim();const stock=data.materials.find(m=>m.name.toLowerCase()===name.toLowerCase());
+   return{entry_id:entry.id,material_id:stock?stock.id:null,material_name:name,qty:Number(r.querySelector('.mat-qty').value||0),unit:r.querySelector('.mat-unit').value}}).filter(m=>m.material_name&&m.qty>0);
   if(mats.length)await rest('/entry_materials',{method:'POST',body:JSON.stringify(mats)});
-  const macs=$$('#machineChecks input:checked').map(x=>({entry_id:entry.id,machine_name:x.value}));
-  if(macs.length)await rest('/entry_machines',{method:'POST',body:JSON.stringify(macs)});
-  if(String(f.get('reqItem')||'').trim())await rest('/requirements',{method:'POST',body:JSON.stringify({company_id:company.id,site_id:f.get('site'),requested_by:me.id,entry_id:entry.id,item:f.get('reqItem'),qty:f.get('reqQty'),note:'From daily entry',status:'pending'})});
+  const macs=[...entryState.machines].filter(x=>x!=='Other');
+  if(entryState.machines.has('Other')&&$('#machineCustom').value.trim())macs.push($('#machineCustom').value.trim());
+  if(macs.length)await rest('/entry_machines',{method:'POST',body:JSON.stringify(macs.map(machine_name=>({entry_id:entry.id,machine_name})))});
+  const needs=[...entryState.needs].filter(x=>x!=='Other');
+  if(entryState.needs.has('Other')&&$('#needCustom').value.trim())needs.push($('#needCustom').value.trim());
+  for(const item of needs)await rest('/requirements',{method:'POST',body:JSON.stringify({company_id:company.id,site_id:f.get('site'),requested_by:me.id,entry_id:entry.id,item,qty:$('#needQty').value.trim(),note:`From ${entryState.trade} daily entry`,status:'pending'})});
   $('#entryDialog').close();toast('Entry submitted for admin approval');reload('log');
  }catch(err){toast(err.message)}});
-if('serviceWorker' in navigator&&location.protocol.startsWith('http')){let refreshing=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(refreshing||sessionStorage.getItem('worklyra_sw15'))return;refreshing=true;sessionStorage.setItem('worklyra_sw15','1');location.reload()});navigator.serviceWorker.register('sw.js?v=15',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{})}
+if('serviceWorker' in navigator&&location.protocol.startsWith('http')){let refreshing=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(refreshing||sessionStorage.getItem('worklyra_sw16'))return;refreshing=true;sessionStorage.setItem('worklyra_sw16','1');location.reload()});navigator.serviceWorker.register('sw.js?v=16',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{})}
 boot();

@@ -3,7 +3,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0f2a3d"><title>Worklyra</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Crect%20width%3D%22100%22%20height%3D%22100%22%20rx%3D%2224%22%20fill%3D%22%230f2a3d%22%2F%3E%3Cpath%20d%3D%22M18%2028l12%2044%2014-30%2012%2030%22%20fill%3D%22none%22%20stroke%3D%22%23ffffff%22%20stroke-width%3D%2210%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3Cpath%20d%3D%22M56%2072L74%2028%22%20fill%3D%22none%22%20stroke%3D%22%23f59e0b%22%20stroke-width%3D%2210%22%20stroke-linecap%3D%22round%22%2F%3E%3Ccircle%20cx%3D%2280%22%20cy%3D%2224%22%20r%3D%225%22%20fill%3D%22%23f59e0b%22%2F%3E%3C%2Fsvg%3E">
-<link rel="manifest" href="manifest.webmanifest?v=15"><link rel="stylesheet" href="styles.css?v=15">
+<link rel="manifest" href="manifest.webmanifest?v=16"><link rel="stylesheet" href="styles.css?v=16">
 </head><body>
 <svg class="bg-art" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMax slice" aria-hidden="true" focusable="false">
 <defs>
@@ -82,6 +82,21 @@
  </form>
 </section></div>
 
+<div id="onboardingView" class="login-wrap hidden"><section class="login-card">
+ <div class="brand"><div class="logo" aria-label="Worklyra logo"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="24" fill="#0f2a3d"/><path d="M18 28l12 44 14-30 12 30" fill="none" stroke="#ffffff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><path d="M56 72L74 28" fill="none" stroke="#f59e0b" stroke-width="10" stroke-linecap="round"/><circle cx="80" cy="24" r="5" fill="#f59e0b"/></svg></div><div><h1>Basic details</h1><p>One time only</p></div></div>
+ <form id="onboardingForm">
+  <label>Your name<input name="name" required placeholder="Full name" autocomplete="name"></label>
+  <div class="field"><span class="field-label">Role</span><div class="chip-grid" id="onbRoleChips"></div></div>
+  <div class="field"><span class="field-label">Trade</span><div class="chip-grid" id="onbTradeChips"></div></div>
+  <div class="grid2"><label>Company<input name="company" placeholder="Company name"></label>
+  <label>Site<input name="site" placeholder="Site name"></label></div>
+  <div class="grid2"><label>Employee ID <span class="tiny">(optional)</span><input name="employeeId" placeholder="Member ID"></label>
+  <label>Phone<input name="phone" type="tel" placeholder="+91..." autocomplete="tel"></label></div>
+  <button class="primary big" type="submit">Save &amp; continue</button>
+  <button class="big hidden" type="button" id="onboardingBack">Back</button>
+ </form>
+</section></div>
+
 <div id="setupView" class="login-wrap hidden"><section class="login-card">
  <div class="brand"><div class="logo" aria-label="Worklyra logo"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="24" fill="#0f2a3d"/><path d="M18 28l12 44 14-30 12 30" fill="none" stroke="#ffffff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><path d="M56 72L74 28" fill="none" stroke="#f59e0b" stroke-width="10" stroke-linecap="round"/><circle cx="80" cy="24" r="5" fill="#f59e0b"/></svg></div><div><h1>Your company</h1><p id="setupUser"></p></div></div>
  <div id="pendingBox" class="demo-box hidden"><b>Waiting for admin approval</b>
@@ -116,23 +131,29 @@
 </div>
 
 <dialog id="entryDialog"><form id="entryForm" method="dialog">
- <div class="dialog-head"><h3>Daily entry</h3><button type="button" id="closeEntry">✕</button></div>
+ <div class="dialog-head"><h3>Daily entry</h3><button type="button" id="closeEntry" aria-label="Close">✕</button></div>
+ <p class="meta entry-hint">Tap options. Type only if needed.</p>
  <div class="grid2"><label>Date<input type="date" name="date" required></label>
- <label>Site<select name="site" id="siteSelect"></select></label>
- <label>Block<input name="block" placeholder="A Block" required></label>
- <label>Floor / Room<input name="area" placeholder="2nd floor" required></label></div>
- <label>Work<textarea name="work" rows="3" required></textarea></label>
- <div class="grid2"><label>Status<select name="status"><option>Ongoing</option><option>Completed</option><option>Pending</option><option>Blocked</option></select></label>
- <label>Manpower<input type="number" name="manpower" min="0" value="2"></label></div>
- <h4>Materials used</h4><div id="materialRows"></div>
- <button type="button" id="addMaterial" class="ghost">+ Material</button>
- <h4>Machines</h4><div class="checks" id="machineChecks"></div>
- <h4>Needs</h4><div class="grid2">
- <label>Item needed<input name="reqItem" placeholder="Item"></label>
- <label>Qty<input name="reqQty" placeholder="Qty"></label></div>
- <label>Remarks<textarea name="remarks" rows="2"></textarea></label>
- <button class="primary big" type="submit">Submit</button>
+ <label>Site<select name="site" id="siteSelect"></select></label></div>
+ <div class="field"><span class="field-label">Trade</span><div class="chip-grid" id="tradeChips"></div></div>
+ <div class="field"><span class="field-label">Work / Activity</span><div class="chip-grid" id="activityChips"></div>
+ <input id="activityCustom" class="custom-input hidden" placeholder="Type work / activity"></div>
+ <div class="grid2"><label>Block / Zone<select id="blockSelect"></select><input id="blockCustom" class="custom-input hidden" placeholder="Type block / zone"></label>
+ <label>Area / Floor<select id="areaSelect"></select><input id="areaCustom" class="custom-input hidden" placeholder="Type area / floor / room"></label></div>
+ <div class="field"><span class="field-label">Status</span><div class="chip-grid" id="statusChips"></div></div>
+ <div class="field"><span class="field-label">Manpower</span><div class="chip-grid" id="manpowerChips"></div>
+ <input id="manpowerCustom" class="custom-input hidden" type="number" min="0" placeholder="Type manpower"></div>
+ <div class="field"><span class="field-label">Materials used</span><div class="chip-grid" id="materialChips"></div>
+ <div id="materialRows"></div><button type="button" id="addMaterial" class="ghost small-btn">+ Other material</button></div>
+ <div class="field"><span class="field-label">Machines / Tools</span><div class="chip-grid" id="machineChips"></div>
+ <input id="machineCustom" class="custom-input hidden" placeholder="Type machine / tool"></div>
+ <div class="field"><span class="field-label">Needs</span><div class="chip-grid" id="needChips"></div>
+ <div class="grid2"><input id="needCustom" class="custom-input hidden" placeholder="Type item needed">
+ <input id="needQty" class="custom-input hidden" placeholder="Qty (e.g. 10 Nos)"></div></div>
+ <div class="field"><span class="field-label">Remarks</span><div class="chip-grid" id="remarkChips"></div>
+ <textarea id="remarkCustom" class="custom-input hidden" rows="2" placeholder="Type remarks"></textarea></div>
+ <button class="primary big" type="submit">Submit entry</button>
 </form></dialog>
 <div id="toast" class="toast hidden"></div>
-<script src="config.js?v=15"></script><script src="app.js?v=15"></script>
+<script src="config.js?v=16"></script><script src="app.js?v=16"></script>
 </body></html>
