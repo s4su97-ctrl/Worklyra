@@ -152,14 +152,15 @@ function renderApp(){
 async function reload(page){await loadData();renderApp();if(page)switchTab(page)}
 const PAGES=['attendance','log','material','files','settings'];
 const PAGE_LABEL={attendance:'Attendance',log:'Log',material:'Material',files:'Files',settings:'Settings'};
+const PAGE_ICON={attendance:'calendar-check',log:'clipboard-list',material:'package',files:'folder-open',settings:'settings'};
 const visiblePages=()=>PAGES;
 function setTrack(px=0){const i=PAGES.indexOf(currentPage);$('#slidesTrack').style.transform=`translateX(calc(${-i*100}% + ${px}px))`}
 function switchTab(name){if(!PAGES.includes(name))name=PAGES[0];currentPage=name;
  $('#slidesTrack').style.transition='transform .34s cubic-bezier(.25,.8,.3,1)';setTrack();
- $('#slideLabel').textContent=PAGE_LABEL[name];
- $('#slideDots').innerHTML=PAGES.map(p=>`<span class="dot${p===name?' active':''}"></span>`).join('');
+ $('#bottomNav').innerHTML=PAGES.map(p=>`<button type="button" class="bottom-nav-item${p===name?' active':''}" data-nav="${p}" aria-label="${PAGE_LABEL[p]}" aria-current="${p===name?'page':'false'}"><img class="ic" src="icons/${PAGE_ICON[p]}.svg" alt="" aria-hidden="true"><span>${PAGE_LABEL[p]}</span></button>`).join('');
  const pg=$('#tab-'+name);if(pg)pg.scrollTop=0}
 window.switchTab=switchTab;
+$('#bottomNav').addEventListener('click',e=>{const b=e.target.closest('[data-nav]');if(b)switchTab(b.dataset.nav)});
 function slideBy(d){const i=PAGES.indexOf(currentPage)+d;if(i>=0&&i<PAGES.length)switchTab(PAGES[i])}
 /* Swipe / drag only — no slide buttons. Vertical scroll stays native (touch-action:pan-y). */
 (()=>{const el=$('#slides'),track=$('#slidesTrack');let x0=null,y0=0,dx=0,drag=false,swiped=false;
@@ -358,5 +359,5 @@ $('#entryForm').addEventListener('submit',async e=>{e.preventDefault();const f=n
   if(String(f.get('reqItem')||'').trim())await rest('/requirements',{method:'POST',body:JSON.stringify({company_id:company.id,site_id:f.get('site'),requested_by:me.id,entry_id:entry.id,item:f.get('reqItem'),qty:f.get('reqQty'),note:'From daily entry',status:'pending'})});
   $('#entryDialog').close();toast('Entry submitted for admin approval');reload('log');
  }catch(err){toast(err.message)}});
-if('serviceWorker' in navigator&&location.protocol.startsWith('http')){let refreshing=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(refreshing||sessionStorage.getItem('worklyra_sw12'))return;refreshing=true;sessionStorage.setItem('worklyra_sw12','1');location.reload()});navigator.serviceWorker.register('sw.js?v=12',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{})}
+if('serviceWorker' in navigator&&location.protocol.startsWith('http')){let refreshing=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(refreshing||sessionStorage.getItem('worklyra_sw13'))return;refreshing=true;sessionStorage.setItem('worklyra_sw13','1');location.reload()});navigator.serviceWorker.register('sw.js?v=13',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{})}
 boot();
