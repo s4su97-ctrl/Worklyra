@@ -358,5 +358,5 @@ $('#entryForm').addEventListener('submit',async e=>{e.preventDefault();const f=n
   if(String(f.get('reqItem')||'').trim())await rest('/requirements',{method:'POST',body:JSON.stringify({company_id:company.id,site_id:f.get('site'),requested_by:me.id,entry_id:entry.id,item:f.get('reqItem'),qty:f.get('reqQty'),note:'From daily entry',status:'pending'})});
   $('#entryDialog').close();toast('Entry submitted for admin approval');reload('log');
  }catch(err){toast(err.message)}});
-if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator&&location.protocol.startsWith('http')){let refreshing=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(refreshing||sessionStorage.getItem('worklyra_sw12'))return;refreshing=true;sessionStorage.setItem('worklyra_sw12','1');location.reload()});navigator.serviceWorker.register('sw.js?v=12',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{})}
 boot();
