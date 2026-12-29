@@ -1,10 +1,10 @@
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
-const CFG=window.CREWLOG_CONFIG||{},SB=(CFG.supabaseUrl||'').replace(/\/$/,''),ANON=CFG.supabaseAnonKey||'';
+const CFG=window.WORKLYRA_CONFIG||{},SB=(CFG.supabaseUrl||'').replace(/\/$/,''),ANON=CFG.supabaseAnonKey||'';
 const today=()=>new Date().toISOString().slice(0,10);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let session=null;try{session=JSON.parse(localStorage.getItem('crewlog_session'))}catch{}
+let session=null;try{session=JSON.parse(localStorage.getItem('worklyra_session'))}catch{}
 let me=null,company=null,membership=null,data={sites:[],materials:[],entries:[],requirements:[],attendance:[],files:[],members:[]};
-let theme=localStorage.getItem('crewlog_theme')||'light';document.body.classList.toggle('dark',theme==='dark');
+let theme=localStorage.getItem('worklyra_theme')||'light';document.body.classList.toggle('dark',theme==='dark');
 let currentPage='log',calCursor=new Date(),selectedDate=today(),calPersonId='';
 const role=()=>membership?.role||'viewer',isAdmin=()=>role()==='admin',isSuper=()=>['admin','supervisor'].includes(role()),canEdit=()=>['admin','supervisor','worker'].includes(role());
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.remove('hidden');setTimeout(()=>t.classList.add('hidden'),3200)}
@@ -16,7 +16,7 @@ async function api(path,opts={},base='/rest/v1'){
  return body;
 }
 const rest=(p,o)=>api(p,o,'/rest/v1'),auth=(p,o)=>api(p,o,'/auth/v1');
-function saveSession(s){session=s;if(s)localStorage.setItem('crewlog_session',JSON.stringify(s));else localStorage.removeItem('crewlog_session')}
+function saveSession(s){session=s;if(s)localStorage.setItem('worklyra_session',JSON.stringify(s));else localStorage.removeItem('worklyra_session')}
 async function refreshSession(){
  if(!session?.refresh_token)return false;
  try{const s=await auth('/token?grant_type=refresh_token',{method:'POST',body:JSON.stringify({refresh_token:session.refresh_token})});saveSession(s);return true}catch{saveSession(null);return false}
@@ -246,14 +246,14 @@ window.downloadFile=async id=>{try{
 window.eraseFile=async id=>{try{await fileAction(id,'erase');toast('Erased');reload('files')}catch(e){toast(e.message)}};
 /* Reports + backup */
 function reportText(){const ap=data.entries.filter(e=>e.approval==='approved');
- return `CREWLOG REPORT — ${company.name}\nDate: ${today()}\n\nWork done (approved ${ap.length})\n${ap.map(e=>`- ${e.sites?.name||''} · ${e.block||''} · ${e.area||''}: ${e.work_done}`).join('\n')||'- None'}\n\nLow stock\n${data.materials.filter(m=>Number(m.balance)<=Number(m.low_threshold)).map(m=>`- ${m.name}: ${m.balance} ${m.unit}`).join('\n')||'- None'}\n\nPending: ${data.entries.filter(e=>e.approval==='pending').length} entries, ${data.requirements.filter(r=>r.status==='pending').length} requirements, ${data.attendance.filter(a=>a.status==='pending').length} attendance`}
+ return `WORKLYRA REPORT — ${company.name}\nDate: ${today()}\n\nWork done (approved ${ap.length})\n${ap.map(e=>`- ${e.sites?.name||''} · ${e.block||''} · ${e.area||''}: ${e.work_done}`).join('\n')||'- None'}\n\nLow stock\n${data.materials.filter(m=>Number(m.balance)<=Number(m.low_threshold)).map(m=>`- ${m.name}: ${m.balance} ${m.unit}`).join('\n')||'- None'}\n\nPending: ${data.entries.filter(e=>e.approval==='pending').length} entries, ${data.requirements.filter(r=>r.status==='pending').length} requirements, ${data.attendance.filter(a=>a.status==='pending').length} attendance`}
 function renderReports(){$('#tab-reports').innerHTML=`<div class="card"><h3>Reports</h3><pre>${esc(reportText())}</pre>
  <div class="row wrap"><button class="primary" onclick="copyReport()">Copy</button><button onclick="window.print()">PDF</button>
  ${isAdmin()?'<button onclick="downloadBackup()">⬇ Backup download (JSON)</button>':''}</div>
 </div>`}
 window.copyReport=async()=>{try{await navigator.clipboard.writeText(reportText());toast('Report copied')}catch{toast('Copy not available')}};
 window.downloadBackup=()=>{const blob=new Blob([JSON.stringify({exported_at:new Date().toISOString(),company,...data},null,2)],{type:'application/json'});
- const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`crewlog-backup-${today()}.json`;a.click();toast('Backup downloaded')};
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`worklyra-backup-${today()}.json`;a.click();toast('Backup downloaded')};
 /* Admin */
 function renderAdmin(){if(!isAdmin()){$('#tab-admin').innerHTML='';return}
  $('#tab-admin').innerHTML=`<div class="card"><h3>Admin</h3>
@@ -295,7 +295,7 @@ function renderSettings(){
   <button onclick="resetPassword()">Reset password</button></div>
  <button class="danger big logout-bottom" onclick="logout()">Logout</button>`;
 }
-window.toggleTheme=()=>{const dark=document.body.classList.toggle('dark');localStorage.setItem('crewlog_theme',dark?'dark':'light');renderSettings()};
+window.toggleTheme=()=>{const dark=document.body.classList.toggle('dark');localStorage.setItem('worklyra_theme',dark?'dark':'light');renderSettings()};
 window.logout=logout;
 window.resetPassword=async()=>{try{await auth('/recover',{method:'POST',body:JSON.stringify({email:me.email})});toast('Reset email sent')}catch(e){toast(e.message)}};
 /* Entry form */
