@@ -4,11 +4,13 @@ const today=()=>new Date().toISOString().slice(0,10);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let session=null;try{session=JSON.parse(localStorage.getItem('worklyra_session'))}catch{}
 let me=null,company=null,membership=null,data={sites:[],materials:[],entries:[],requirements:[],attendance:[],files:[],members:[]};
+const PREVIEW=true; /* Temporary: hide login, demo inside. Set false after Google/email setup. */
 let theme=localStorage.getItem('worklyra_theme')||'light';document.body.classList.toggle('dark',theme==='dark');
 let currentPage='log',calCursor=new Date(),selectedDate=today(),calPersonId='';
 const role=()=>membership?.role||'viewer',isAdmin=()=>role()==='admin',isSuper=()=>['admin','supervisor'].includes(role()),canEdit=()=>['admin','supervisor','worker'].includes(role());
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.remove('hidden');setTimeout(()=>t.classList.add('hidden'),6500)}
 async function api(path,opts={},base='/rest/v1'){
+ if(PREVIEW)throw new Error('Preview mode — changes save aavilla');
  if(!SB||!ANON)throw new Error('Setup pending');
  const r=await fetch(SB+base+path,{...opts,headers:{apikey:ANON,Authorization:'Bearer '+(session?.access_token||ANON),'Content-Type':'application/json',...(opts.headers||{})}});
  const txt=await r.text();let body=null;try{body=txt?JSON.parse(txt):null}catch{body=txt}
@@ -49,7 +51,39 @@ const memberName=id=>data.members.find(m=>m.user_id===id)?.profiles?.full_name||
 const memberEmp=id=>data.members.find(m=>m.user_id===id)?.employee_id||data.members.find(m=>m.user_id===id)?.profiles?.employee_id||'';
 const idBadge=id=>memberEmp(id)?` <span class="pill">ID ${esc(memberEmp(id))}</span>`:'';
 function show(view){['loginView','signupView','otpView','setupView','appView'].forEach(v=>$('#'+v).classList.toggle('hidden',v!==view))}
+
+function loadDemo(){
+ const d=n=>{const x=new Date();x.setDate(x.getDate()-n);return x.toISOString().slice(0,10)};
+ me={id:'demo-admin',full_name:'Shameem KC',email:'preview@worklyra.local',employee_id:'29491'};
+ company={id:'demo-company',name:'Demo Company',invite_code:'DEMO26'};
+ membership={id:'demo-m1',user_id:me.id,role:'admin',status:'approved',employee_id:'29491'};
+ const members=[
+  {id:'demo-m1',user_id:'demo-admin',role:'admin',status:'approved',employee_id:'29491',profiles:{full_name:'Shameem KC',email:'preview@worklyra.local',employee_id:'29491'}},
+  {id:'demo-m2',user_id:'demo-w1',role:'supervisor',status:'approved',employee_id:'1002',profiles:{full_name:'Arun Kumar',email:'arun@demo.local',employee_id:'1002'}},
+  {id:'demo-m3',user_id:'demo-w2',role:'worker',status:'approved',employee_id:'1003',profiles:{full_name:'Nimal Raj',email:'nimal@demo.local',employee_id:'1003'}},
+  {id:'demo-m4',user_id:'demo-w3',role:'worker',status:'approved',employee_id:'1004',profiles:{full_name:'Sourav Das',email:'sourav@demo.local',employee_id:'1004'}},
+  {id:'demo-m5',user_id:'demo-w4',role:'worker',status:'pending',employee_id:'1005',profiles:{full_name:'New Worker',email:'new@demo.local',employee_id:'1005'}}];
+ const sites=[{id:'demo-site1',name:'GMC Kasaragod',location:'Kasaragod'},{id:'demo-site2',name:'Teachers Quarters',location:'Kasaragod'}];
+ const attendance=[];
+ for(let i=0;i<12;i++){attendance.push({id:'demo-a'+i,worker_id:'demo-admin',site_id:'demo-site1',att_date:d(i),mark:i===3?'half':i===6?'absent':'present',status:'approved',in_time:'08:30:00',out_time:'17:30:00',area:'Girls Hostel',sites:{name:'GMC Kasaragod'}})}
+ attendance.push({id:'demo-ap1',worker_id:'demo-w2',site_id:'demo-site1',att_date:d(0),mark:'present',status:'pending',in_time:'08:40:00',out_time:null,area:'2nd floor',sites:{name:'GMC Kasaragod'}});
+ attendance.push({id:'demo-ap2',worker_id:'demo-w3',site_id:'demo-site1',att_date:d(0),mark:'present',status:'approved',in_time:'08:35:00',out_time:null,area:'3rd floor',sites:{name:'GMC Kasaragod'}});
+ data={sites,members,attendance,
+  materials:[{id:'demo-mat1',name:'Tube Light 20W',unit:'Nos',balance:514,low_threshold:50},{id:'demo-mat2',name:'Ceiling Fan',unit:'Nos',balance:91,low_threshold:20},{id:'demo-mat3',name:'Tube Light 10W',unit:'Nos',balance:2,low_threshold:10},{id:'demo-mat4',name:'2.5 Sq.mm Wire',unit:'Mtr',balance:320,low_threshold:100}],
+  entries:[
+   {id:'demo-e1',site_id:'demo-site1',worker_id:'demo-w2',entry_date:d(0),block:'A Block',area:'2nd floor',work_done:'Tube light fixing and DB dressing completed in 6 rooms.',work_status:'Ongoing',manpower:4,remarks:'Sample entry',approval:'pending',profiles:{full_name:'Nimal Raj',employee_id:'1003'},sites:{name:'GMC Kasaragod'},entry_materials:[{material_name:'Tube Light 20W',qty:12,unit:'Nos'}],entry_machines:[{machine_name:'Drill machine'},{machine_name:'Ladder'}]},
+   {id:'demo-e2',site_id:'demo-site1',worker_id:'demo-admin',entry_date:d(1),block:'B Block',area:'3rd floor',work_done:'Ceiling rose fixing and wiring check completed.',work_status:'Completed',manpower:3,remarks:'',approval:'approved',profiles:{full_name:'Shameem KC',employee_id:'29491'},sites:{name:'GMC Kasaragod'},entry_materials:[{material_name:'Ceiling Rose',qty:16,unit:'Nos'}],entry_machines:[{machine_name:'Multimeter'}]},
+   {id:'demo-e3',site_id:'demo-site2',worker_id:'demo-w3',entry_date:d(2),block:'TQ Block',area:'Ground floor',work_done:'DB fixing and cable termination in progress.',work_status:'Ongoing',manpower:2,remarks:'',approval:'approved',profiles:{full_name:'Sourav Das',employee_id:'1004'},sites:{name:'Teachers Quarters'},entry_materials:[{material_name:'2.5 Sq.mm Wire',qty:45,unit:'Mtr'}],entry_machines:[{machine_name:'Crimping tool'}]}],
+  requirements:[
+   {id:'demo-r1',item:'Extension rod 2m',qty:'17 Nos',note:'For hall fans',status:'pending',profiles:{full_name:'Shameem KC'},sites:{name:'GMC Kasaragod'}},
+   {id:'demo-r2',item:'Tube Light 10W',qty:'25 Nos',note:'Stock low',status:'approved',profiles:{full_name:'Arun Kumar'},sites:{name:'GMC Kasaragod'}}],
+  files:[
+   {id:'demo-f1',title:'Girls Hostel Electrical Drawing',category:'Drawing',file_name:'GH-Electrical-GFC.pdf',size_bytes:2450000,created_at:d(1),expires_at:d(-6),status:'active',sites:{name:'GMC Kasaragod'},file_targets:[{user_id:'demo-w2',downloaded_at:d(0)},{user_id:'demo-w3',downloaded_at:null}]},
+   {id:'demo-f2',title:'Safety Instructions',category:'Safety',file_name:'Safety.pdf',size_bytes:320000,created_at:d(3),expires_at:d(-4),status:'erased',erase_reason:'all downloaded',sites:{name:'GMC Kasaragod'},file_targets:[{user_id:'demo-w2',downloaded_at:d(2)}]}]};
+ currentPage='attendance';
+}
 async function boot(){
+ if(PREVIEW){loadDemo();renderApp();show('appView');return}
  if(!SB||!ANON){$('#setupNotice').classList.remove('hidden');show('loginView');return}
  if(!session){show('loginView');return}
  try{
@@ -96,7 +130,7 @@ $('#signupForm').addEventListener('submit',async e=>{
   else{toast('Account created. Email-il confirmation link vannittundu, athu open cheythu login cheyyu.');show('loginView')}
  }catch(err){toast(/rate limit/i.test(err.message)?'Email limit kazhinju. Kurach kazhinju try cheyyu, allenkil admin Supabase-il Confirm email OFF cheyyanam.':err.message)}
 });
-async function logout(){try{await auth('/logout',{method:'POST'})}catch{}saveSession(null);me=company=membership=null;show('loginView')}
+async function logout(){if(PREVIEW)return toast('Preview mode aanu. Login setup naale.');try{await auth('/logout',{method:'POST'})}catch{}saveSession(null);me=company=membership=null;show('loginView')}
 $('#setupLogout').onclick=logout;$('#refreshSetup').onclick=boot;
 $('#createCompanyForm').addEventListener('submit',async e=>{
  e.preventDefault();const f=new FormData(e.target);
@@ -244,7 +278,7 @@ function renderFiles(){const approved=data.members.filter(m=>m.status==='approve
   <p class="meta"><b>Send to</b></p><div class="chips">${approved.map(m=>`<label class="chip"><input type="checkbox" class="file-target" value="${m.user_id}" checked> ${esc(m.profiles.full_name)}${memberEmp(m.user_id)?' · ID '+esc(memberEmp(m.user_id)):''} · ${esc(m.role)}</label>`).join('')||'No members'}</div>
   <button class="primary" onclick="uploadFile()" style="margin-top:10px">Send</button></div>`:''}
  ${data.files.map(fileRow).join('')||'<div class="card muted">No files</div>'}`}
-window.uploadFile=async()=>{const file=$('#fileInput').files[0];if(!file)return toast('Choose a file first');
+window.uploadFile=async()=>{if(PREVIEW)return toast('Preview mode — upload save aavilla');const file=$('#fileInput').files[0];if(!file)return toast('Choose a file first');
  const targets=$$('.file-target:checked').map(x=>x.value);if(!targets.length)return toast('Select target users');
  try{const fileId=crypto.randomUUID(),path=`${company.id}/${fileId}-${file.name.replace(/[^\w.\-]+/g,'_')}`;
   const up=await fetch(`${SB}/storage/v1/object/site-files/${path}`,{method:'POST',headers:{apikey:ANON,Authorization:'Bearer '+session.access_token,'Content-Type':file.type||'application/octet-stream','x-upsert':'false'},body:file});
@@ -255,7 +289,7 @@ window.uploadFile=async()=>{const file=$('#fileInput').files[0];if(!file)return 
   toast('Sent');reload('files');
  }catch(e){toast(e.message)}};
 async function fileAction(id,action){const r=await api('/file-download',{method:'POST',body:JSON.stringify({file_id:id,action})},'/functions/v1');return r}
-window.downloadFile=async id=>{try{
+window.downloadFile=async id=>{if(PREVIEW)return toast('Preview mode — sample file aanu');try{
  const r=await fetch(SB+'/functions/v1/file-download',{method:'POST',headers:{apikey:ANON,Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({file_id:id,action:'download'})});
  if(!r.ok){const b=await r.json().catch(()=>({}));throw new Error(b.error||'Download failed')}
  const blob=await r.blob(),f=data.files.find(x=>x.id===id),a=document.createElement('a');
