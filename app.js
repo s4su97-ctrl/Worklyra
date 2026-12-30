@@ -170,7 +170,7 @@ const visiblePages=()=>PAGES;
 function setTrack(px=0){const i=PAGES.indexOf(currentPage);$('#slidesTrack').style.transform=`translateX(calc(${-i*100}% + ${px}px))`}
 function buildBottomNav(){if($('#bottomNav').children.length)return;
  $('#bottomNav').innerHTML=PAGES.map(p=>`<button type="button" class="bottom-nav-item" data-nav="${p}" aria-label="${PAGE_LABEL[p]}"><img class="ic" src="icons/${PAGE_ICON[p]}.svg" alt="" aria-hidden="true" loading="lazy"><span>${PAGE_LABEL[p]}</span></button>`).join('')}
-function switchTab(name){if(!PAGES.includes(name))name=PAGES[0];currentPage=name;buildBottomNav();renderPage(name);
+function switchTab(name){if(!PAGES.includes(name))name=PAGES[0];currentPage=name;buildBottomNav();renderPage(name);const sl=$('#slides');if(sl){sl.scrollLeft=0;sl.scrollTop=0}
  $('#slidesTrack').style.transition='transform .32s cubic-bezier(.25,.8,.3,1)';setTrack();
  $$('#bottomNav .bottom-nav-item').forEach(b=>{const on=b.dataset.nav===name;b.classList.toggle('active',on);b.setAttribute('aria-current',on?'page':'false')});
  const pg=$('#tab-'+name);if(pg)pg.scrollTop=0}
