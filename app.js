@@ -7,9 +7,12 @@ let me=null,company=null,membership=null,data={sites:[],materials:[],entries:[],
 const PREVIEW=false; /* Google/email login live. Phone OTP hidden until SMS provider setup. */
 let theme=localStorage.getItem('worklyra_theme')||'light';document.body.classList.toggle('dark',theme==='dark');
 let currentPage='attendance',calCursor=new Date(),selectedDate=today(),calPersonId='',logDate=today(),deptFilter='All',matDeptFilter='All';
-const DEPARTMENTS=['Electrical','Plumbing','HVAC','Fire','Civil','Mechanical','Finishing','Safety','Administration','General'];
+const DEPARTMENTS=['Civil','Electrical','Plumbing','Fire','HVAC','ELV','MEP','Finishing','Interior','Mechanical','Survey','Safety','QA/QC','Planning','Store','Administration','General'];
 const normDept=d=>d==='HVAC / MEP'?'HVAC':(DEPARTMENTS.includes(d)?d:'General');
 const myDept=()=>normDept(me?.trade);
+const DESIGNATIONS={Civil:['Site Engineer','Supervisor','Foreman','Labour'],Electrical:['Electrical Engineer','Supervisor','Electrician','Helper'],Plumbing:['Plumbing Engineer','Supervisor','Plumber','Helper'],Fire:['Fire Engineer','Supervisor','Technician','Helper'],HVAC:['HVAC Engineer','Supervisor','Technician','Helper'],ELV:['ELV Engineer','Supervisor','Technician','Helper'],MEP:['MEP Engineer','MEP Supervisor','Technician','Helper'],Finishing:['Finishing Engineer','Supervisor','Painter / Mason','Helper'],Interior:['Interior Designer','Site Supervisor','Carpenter','Helper'],Mechanical:['Mechanical Engineer','Supervisor','Fitter / Welder','Helper'],Survey:['Surveyor','Survey Engineer','Supervisor','Helper'],Safety:['Safety Officer','Safety Supervisor','Safety Steward','Helper'],'QA/QC':['QA/QC Engineer','Quality Inspector','Lab Technician','Helper'],Planning:['Planning Engineer','Billing Engineer','Quantity Surveyor','Document Controller'],Store:['Store Officer','Store Keeper','Store Assistant','Helper'],Administration:['Admin Officer','HR Executive','Accountant','Office Assistant'],General:['Project Manager','Project Engineer','Supervisor','Labour']};
+const desigLevel=d=>/manager|officer/i.test(d||'')?'manager':/engineer|surveyor|designer|architect/i.test(d||'')?'engineer':/supervisor|foreman|inspector|keeper/i.test(d||'')?'supervisor':/contractor/i.test(d||'')?'contractor':'worker';
+const HEAVY_TOOLS=['Tower crane','JCB / excavator','Crane / hydra','Level machine','Total station','Concrete mixer'];
 const entryDept=e=>{const pre=String(e.work_done||'').split(' — ')[0].trim();if(DEPARTMENTS.includes(pre))return pre;const m=data.members.find(x=>x.user_id===e.worker_id);return normDept(m?.profiles?.trade)};
 const deptMatch=(name,dept)=>{const o=ENTRY_OPTIONS[dept];if(!o)return false;const n=String(name||'').toLowerCase();return o.materials.some(x=>n.includes(x.toLowerCase().split(' / ')[0])||x.toLowerCase().includes(n))};
 const materialDept=m=>DEPARTMENTS.find(d=>d!=='General'&&deptMatch(m.name,d))||'General';
@@ -204,32 +207,20 @@ function slideBy(d){const i=PAGES.indexOf(currentPage)+d;if(i>=0&&i<PAGES.length
 /* Attendance calendar */
 const fmtDate=(y,m,d)=>`${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
 function renderAttendance(){
- const people=data.members.filter(m=>m.status==='approved'&&m.role!=='viewer');
- if(!calPersonId||(!isSuper()&&calPersonId!==me.id))calPersonId=me.id;
+ calPersonId=me.id;
  const y=calCursor.getFullYear(),m=calCursor.getMonth(),first=new Date(y,m,1).getDay(),dim=new Date(y,m+1,0).getDate();
- const byDate={};data.attendance.filter(a=>a.worker_id===calPersonId).forEach(a=>byDate[a.att_date]=a);
+ const byDate={};data.attendance.filter(a=>a.worker_id===me.id).forEach(a=>byDate[a.att_date]=a);
  let cells='';for(let i=0;i<first;i++)cells+='<span class="cal-day blank"></span>';
  for(let d=1;d<=dim;d++){const ds=fmtDate(y,m,d),a=byDate[ds];
-  cells+=`<button type="button" class="cal-day ${a?a.mark:''} ${a&&a.status==='pending'?'pending':''} ${ds===today()?'today':''} ${ds===selectedDate?'selected':''} ${ds>today()?'future':''}" ${ds>today()?'disabled':''} onclick="selectCalDate('${ds}')">${d}</button>`}
- const sel=byDate[selectedDate],monthRows=data.attendance.filter(a=>a.worker_id===calPersonId&&a.att_date.startsWith(fmtDate(y,m,1).slice(0,7)));
- const cnt=k=>monthRows.filter(a=>a.mark===k&&a.status==='approved').length;
- const canMark=canEdit()&&(isSuper()||calPersonId===me.id);
- const pending=isSuper()?data.attendance.filter(a=>a.status==='pending').slice(0,6):[];
+  cells+=`<button type="button" class="cal-day ${a?a.mark:''} ${ds===today()?'today':''} ${ds===selectedDate?'selected':''} ${ds>today()?'future':''}" ${ds>today()?'disabled':''} onclick="selectCalDate('${ds}')">${d}</button>`}
+ const sel=byDate[selectedDate];
  $('#tab-attendance').innerHTML=`<div class="cal-card"><div class="cal-head">
   <button class="cal-nav" onclick="moveMonth(-1)">‹</button><h3>${calCursor.toLocaleDateString('en-IN',{month:'long',year:'numeric'})}</h3><button class="cal-nav" onclick="moveMonth(1)">›</button></div>
-  ${isSuper()?`<label class="cal-person">Worker<select onchange="setCalPerson(this.value)">${people.map(p=>`<option value="${p.user_id}" ${p.user_id===calPersonId?'selected':''}>${esc(p.profiles.full_name)}${memberEmp(p.user_id)?' · ID '+esc(memberEmp(p.user_id)):''}</option>`).join('')}</select></label>`
-  :`<p class="meta" style="text-align:center"><b>${esc(me.full_name)}</b>${idBadge(me.id)}</p>`}
   <div class="cal-week">${['Su','Mo','Tu','We','Th','Fr','Sa'].map(d=>`<span>${d}</span>`).join('')}</div>
   <div class="cal-grid">${cells}</div>
-  <div class="cal-summary"><div><b>${cnt('present')}</b><span>Present</span></div><div><b>${cnt('half')}</b><span>Half</span></div><div><b>${cnt('absent')}</b><span>Absent</span></div><div><b>${cnt('present')+cnt('half')*0.5}</b><span>Days</span></div></div></div>
-  <div class="card"><h3>${selectedDate===today()?'Today':selectedDate} — ${esc(memberName(calPersonId))}${idBadge(calPersonId)}</h3>
-  ${sel?`<p><span class="pill ${sel.status}">${sel.mark} · ${sel.status}</span> <span class="meta">In ${esc(sel.in_time?.slice(0,5)||'—')} · Out ${esc(sel.out_time?.slice(0,5)||'—')} · ${esc(sel.sites?.name||'')} · ${esc(sel.area||'')}</span></p>`:'<p class="muted">Not marked</p>'}
-  ${canMark?`<div class="cal-actions"><button class="btn-present" onclick="markAttendance('present')">✓ Present</button><button class="btn-half" onclick="markAttendance('half')">Half day</button><button class="btn-absent" onclick="markAttendance('absent')">Absent</button></div>
-   <div class="grid2"><label>Site<select id="attSite">${data.sites.map(s=>`<option value="${s.id}" ${sel?.site_id===s.id?'selected':''}>${esc(s.name)}</option>`).join('')}</select></label>
-   <label>Working area<input id="attArea" value="${esc(sel?.area||'')}" placeholder="Block / floor"></label></div>
-   `:'<p class="muted">Read-only.</p>'}</div>
-  ${isSuper()&&pending.length?`<div class="card compact"><h3>Pending approval (${data.attendance.filter(a=>a.status==='pending').length})</h3>
-   ${pending.map(a=>`<p class="line"><b>${esc(memberName(a.worker_id))}</b>${idBadge(a.worker_id)} · ${a.mark} · ${a.att_date} ${isAdmin()?`<button class="primary small-btn" onclick="decideAttendance('${a.id}','approved')">Approve</button> <button class="small-btn" onclick="correctAttendance('${a.id}')">Half</button> <button class="danger small-btn" onclick="decideAttendance('${a.id}','rejected')">Reject</button>`:''}</p>`).join('')}</div>`:''}`;
+  <div class="cal-actions" style="margin-top:14px"><button class="btn-present" onclick="markAttendance('present')">Present</button><button class="btn-absent" onclick="markAttendance('absent')">Absent</button><button class="btn-half" onclick="markAttendance('half')">Half-day</button></div>
+  <label style="margin-top:10px">Note <span class="tiny">(optional)</span><input id="attNote" value="${esc(sel?.area||'')}" placeholder="Reason / time / anything"></label>
+  </div>`;
 }
 window.moveMonth=d=>{calCursor=new Date(calCursor.getFullYear(),calCursor.getMonth()+d,1);renderAttendance()};
 window.setCalPerson=id=>{calPersonId=id;renderAttendance()};
@@ -237,7 +228,7 @@ window.selectCalDate=ds=>{selectedDate=ds;renderAttendance()};
 window.markAttendance=async mark=>{
  try{const now=new Date().toTimeString().slice(0,8);
   await rest('/attendance?on_conflict=company_id,worker_id,att_date',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=representation'},
-   body:JSON.stringify({company_id:company.id,site_id:$('#attSite')?.value||null,worker_id:calPersonId,att_date:selectedDate,area:$('#attArea')?.value||'',mark,in_time:mark==='absent'?null:now,status:isAdmin()?'approved':'pending'})});
+   body:JSON.stringify({company_id:company.id,site_id:data.sites[0]?.id||null,worker_id:me.id,att_date:selectedDate,area:$('#attNote')?.value||'',mark,in_time:mark==='absent'?null:now,status:isAdmin()?'approved':'pending'})});
   toast(isAdmin()?'Saved':'Marked · waiting approval');reload('attendance');
  }catch(e){toast(e.message)}};
 window.decideAttendance=async(id,status)=>{try{await rest(`/attendance?id=eq.${id}`,{method:'PATCH',body:JSON.stringify({status})});reload('attendance')}catch(e){toast(e.message)}};
@@ -355,6 +346,7 @@ function adminHtml(){if(!isAdmin())return '';
   <p class="meta">${esc(m.profiles.email)}${memberEmp(m.user_id)?' · ID '+esc(memberEmp(m.user_id)):''}</p>
   <div class="row wrap"><select id="role-${m.id}" style="width:auto;margin:0">${[['admin','Company Admin'],['supervisor','PM'],['supervisor','Engineer'],['supervisor','Site Engineer'],['supervisor','Supervisor'],['worker','Labour'],['viewer','Viewer']].map(([r,label])=>`<option value="${r}|${label}" ${(m.job_role||m.profiles.job_role)===label||(!(m.job_role||m.profiles.job_role)&&r===m.role&&label===roleLabel(r))?'selected':''}>${label}</option>`).join('')}</select>
   <button class="primary" onclick="approveMember('${m.id}')">Approve</button><button class="danger" onclick="rejectMember('${m.id}')">Reject</button></div></div>`).join('')||'<p class="muted">No requests</p>'}
+ <h4>Attendance approvals</h4>${data.attendance.filter(a=>a.status==='pending').map(a=>`<p class="line"><b>${esc(memberName(a.worker_id))}</b>${idBadge(a.worker_id)} · ${a.mark} · ${a.att_date}${a.area?' · '+esc(a.area):''} <button class="primary small-btn" onclick="decideAttendance('${a.id}','approved')">Approve</button> <button class="danger small-btn" onclick="decideAttendance('${a.id}','rejected')">Reject</button></p>`).join('')||'<p class="muted">No pending attendance</p>'}
  <h4>Members</h4><table><tr><th>Name</th><th>ID</th><th>Email</th><th>Role</th></tr>
  ${data.members.filter(m=>m.status==='approved').map(m=>`<tr><td><b>${esc(m.profiles.full_name)}</b></td><td><b>${esc(memberEmp(m.user_id)||'—')}</b></td><td>${esc(m.profiles.email)}</td><td><span class="pill">${esc(memberRoleLabel(m))}</span></td></tr>`).join('')}</table></div>
  <div class="card"><h3>Sites</h3>${data.sites.map(s=>`<p><b>${esc(s.name)}</b> <span class="meta">${esc(s.location||'')}</span></p>`).join('')||'<p class="muted">No sites</p>'}
@@ -406,13 +398,14 @@ window.resetPassword=async()=>{try{await auth('/recover',{method:'POST',body:JSO
 /* Onboarding: basic details once after first login */
 const ONB_ROLES=['Company Admin','PM','Engineer','Site Engineer','Supervisor','Labour'];
 const ONB_TRADES=DEPARTMENTS;
-const onbState={role:'Site Engineer',trade:'General',experience:'1-3 years',knowledge:'Basic',safety:'Basic',preferred:'',skills:new Set(),tools:new Set()};
+const onbState={role:'Site Engineer',trade:'General',designation:'',experience:'1-3 years',knowledge:'Basic',safety:'Basic',preferred:'',skills:new Set(),tools:new Set()};
 const ONB_EXP=['Fresher','0-1 years','1-3 years','3-5 years','5-10 years','10+ years'];
 const ONB_LEVEL=['No knowledge','Basic','Good','Expert'];
 const onbOpts=()=>ENTRY_OPTIONS[normDept(onbState.trade)];
 function renderOnbChips(){
  const mk=(id,items,key)=>{const box=$(id);box.innerHTML='';items.forEach(x=>{const b=document.createElement('button');b.type='button';b.className='opt-chip'+(onbState[key]===x?' selected':'');b.textContent=x;b.onclick=()=>{onbState[key]=x;renderOnbChips()};box.append(b)})};
- mk('#onbRoleChips',ONB_ROLES,'role');const tb=$('#onbTradeChips');tb.innerHTML='';ONB_TRADES.forEach(x=>{const b=document.createElement('button');b.type='button';b.className='opt-chip'+(onbState.trade===x?' selected':'');b.textContent=x;b.onclick=()=>{onbState.trade=x;onbState.skills.clear();onbState.tools.clear();onbState.preferred='';renderOnbChips()};tb.append(b)});
+ mk('#onbRoleChips',ONB_ROLES,'role');const tb=$('#onbTradeChips');tb.innerHTML='';ONB_TRADES.forEach(x=>{const b=document.createElement('button');b.type='button';b.className='opt-chip'+(onbState.trade===x?' selected':'');b.textContent=x;b.onclick=()=>{onbState.trade=x;onbState.skills.clear();onbState.tools.clear();onbState.preferred='';onbState.designation='';const di=$('#onbDesignation');if(di)di.value='';renderOnbChips()};tb.append(b)});
+ const dc=$('#onbDesigChips');if(dc){dc.innerHTML='';(DESIGNATIONS[normDept(onbState.trade)]||[]).forEach(x=>{const b=document.createElement('button');b.type='button';b.className='opt-chip'+(onbState.designation===x?' selected':'');b.textContent=x;b.onclick=()=>{onbState.designation=x;const inp=$('#onbDesignation');if(inp)inp.value=x;renderOnbChips()};dc.append(b)})}
  mk('#onbExpChips',ONB_EXP,'experience');mk('#onbKnowChips',ONB_LEVEL,'knowledge');mk('#onbSafetyChips',ONB_LEVEL,'safety');
  const multi=(id,items,set,customId)=>{const box=$(id);box.innerHTML='';items.forEach(x=>{const b=document.createElement('button');b.type='button';b.className='opt-chip'+(set.has(x)?' selected':'');b.textContent=x;b.onclick=()=>{set.has(x)?set.delete(x):set.add(x);renderOnbChips()};box.append(b)});
   const o=document.createElement('button');o.type='button';o.className='opt-chip other'+(set.has('Other')?' selected':'');o.textContent='Other';o.onclick=()=>{set.has('Other')?set.delete('Other'):set.add('Other');$(customId).classList.toggle('hidden',!set.has('Other'));renderOnbChips()};box.append(o)};
@@ -426,7 +419,7 @@ window.openOnboarding=(fromSettings=false)=>{
  f.name.value=saved.name||me?.full_name||'';f.company.value=saved.company||me?.company_name||company?.name||'';
  f.site.value=saved.site||me?.site_name||data.sites[0]?.name||'';f.employeeId.value=saved.employeeId||me?.employee_id||'';
  f.phone.value=saved.phone||me?.phone||'';
- onbState.role=saved.role||me?.job_role||'Site Engineer';onbState.trade=normDept(saved.trade||me?.trade||'General');
+ onbState.role=saved.role||me?.job_role||'Site Engineer';onbState.designation=saved.designation||me?.designation||'';const _di=$('#onbDesignation');if(_di)_di.value=onbState.designation;onbState.trade=normDept(saved.trade||me?.trade||'General');
  onbState.experience=saved.experience||me?.experience_years||'1-3 years';onbState.knowledge=saved.knowledge||me?.work_knowledge||'Basic';
  onbState.safety=saved.safety||me?.safety_knowledge||'Basic';onbState.preferred=saved.preferred||me?.preferred_work||'';
  onbState.skills=new Set(saved.skills||me?.skills||[]);onbState.tools=new Set(saved.tools||me?.tools_known||[]);
@@ -436,7 +429,7 @@ window.openOnboarding=(fromSettings=false)=>{
 $('#onboardingBack').onclick=()=>show('appView');
 $('#onboardingForm').addEventListener('submit',async e=>{
  e.preventDefault();const f=new FormData(e.target);
- const details={name:String(f.get('name')||'').trim(),role:onbState.role,trade:onbState.trade,
+ const details={name:String(f.get('name')||'').trim(),role:onbState.role,trade:onbState.trade,designation:($('#onbDesignation')?.value||onbState.designation||'').trim(),
   company:String(f.get('company')||'').trim(),site:String(f.get('site')||'').trim(),
   employeeId:String(f.get('employeeId')||'').trim(),phone:String(f.get('phone')||'').trim(),
   inviteCode:String(f.get('inviteCode')||'').trim().toUpperCase(),experience:onbState.experience,knowledge:onbState.knowledge,
@@ -445,16 +438,16 @@ $('#onboardingForm').addEventListener('submit',async e=>{
   tools:[...onbState.tools].filter(x=>x!=='Other').concat(onbState.tools.has('Other')&&$('#onbToolCustom').value.trim()?[$('#onbToolCustom').value.trim()]:[])};
  if(!details.name)return toast('Name enter cheyyu');
  if(PREVIEW){localStorage.setItem('worklyra_onboarding',JSON.stringify(details));
-  Object.assign(me,{full_name:details.name,job_role:details.role,trade:details.trade,company_name:details.company,site_name:details.site,employee_id:details.employeeId,phone:details.phone,company_invite_code:details.inviteCode,experience_years:details.experience,work_knowledge:details.knowledge,skills:details.skills,tools_known:details.tools,safety_knowledge:details.safety,preferred_work:details.preferred,onboarding_completed:true});
+  Object.assign(me,{full_name:details.name,job_role:details.role,trade:details.trade,designation:details.designation,company_name:details.company,site_name:details.site,employee_id:details.employeeId,phone:details.phone,company_invite_code:details.inviteCode,experience_years:details.experience,work_knowledge:details.knowledge,skills:details.skills,tools_known:details.tools,safety_knowledge:details.safety,preferred_work:details.preferred,onboarding_completed:true});
   toast('Basic details saved');renderApp();show('appView');switchTab('settings');return}
  try{
   await rest(`/profiles?id=eq.${me.id}`,{method:'PATCH',body:JSON.stringify({
    full_name:details.name,employee_id:details.employeeId||null,phone:details.phone||null,
-   job_role:details.role,trade:details.trade,company_name:details.company||null,site_name:details.site||null,
+   job_role:details.role,trade:details.trade,designation:details.designation||null,company_name:details.company||null,site_name:details.site||null,
    company_invite_code:details.inviteCode||null,experience_years:details.experience,work_knowledge:details.knowledge,
    skills:details.skills,tools_known:details.tools,safety_knowledge:details.safety,preferred_work:details.preferred||null,
    onboarding_completed:true,onboarding_completed_at:new Date().toISOString()})});
-  Object.assign(me,{full_name:details.name,employee_id:details.employeeId,phone:details.phone,job_role:details.role,trade:details.trade,company_name:details.company,site_name:details.site,company_invite_code:details.inviteCode,experience_years:details.experience,work_knowledge:details.knowledge,skills:details.skills,tools_known:details.tools,safety_knowledge:details.safety,preferred_work:details.preferred,onboarding_completed:true});
+  Object.assign(me,{full_name:details.name,employee_id:details.employeeId,phone:details.phone,job_role:details.role,trade:details.trade,designation:details.designation,company_name:details.company,site_name:details.site,company_invite_code:details.inviteCode,experience_years:details.experience,work_knowledge:details.knowledge,skills:details.skills,tools_known:details.tools,safety_knowledge:details.safety,preferred_work:details.preferred,onboarding_completed:true});
   toast('Basic details saved');boot();
  }catch(err){toast(/onboarding|job_role|trade|phone|company_name|site_name|column/i.test(err.message)?'Database setup pending: onboarding.sql Supabase SQL Editor-il run cheyyu':err.message)}
 });
@@ -541,6 +534,69 @@ const ENTRY_OPTIONS={
   skills:['Record keeping','Billing','Documentation','Computer work','Coordination','Helper work'],
   tools:['Computer / laptop','Printer','Phone','Calculator'],
   pref:['Documentation','Billing','Record keeping','Coordination','Supervision']},
+ ELV:{activities:['CCTV installation','Access control work','Fire alarm device fixing','Data / network cabling','PA system work','BMS work','Testing / commissioning','Fault repair','Measurement / marking'],
+  materials:['Cat6 cable','CCTV camera','Access reader','Smoke detector','Speaker','Patch panel','Conduit pipe','Junction box'],
+  machines:['Drill machine','Cable tester','Multimeter','Crimping tool','Ladder','Scaffold'],
+  needs:['Cat6 cable','Camera','Detector','Reader','Ladder','Scaffold','Labour'],
+  remarks:['System tested OK','Device not responding','Material shortage','Waiting for drawing','Inspection pending','No remarks'],
+  units:['Nos','Mtr','Box','Set','Point'],
+  skills:['CCTV work','Access control','Network cabling','Alarm work','Testing','Helper work'],
+  tools:['Cable tester','Multimeter','Crimping tool','Drill machine','Ladder'],
+  pref:['CCTV work','Network cabling','Testing','Helper work','Supervision']},
+ MEP:{activities:['MEP coordination','Sleeve / opening marking','MEP inspection','Testing / commissioning','Snag rectification','Drawing coordination','Measurement / checking'],
+  materials:['Sleeve pipe','Supports / clamps','Sealant','Fire sealant','Tag / label'],
+  machines:['Drill machine','Ladder','Scaffold','Measuring tape','Camera / phone'],
+  needs:['Approval','Drawing','Scaffold','Labour','Inspection'],
+  remarks:['Coordination done','Clash found','Approval pending','Inspection pending','No remarks'],
+  units:['Nos','Mtr','Set','Point'],
+  skills:['Coordination','Inspection','Commissioning','Drawing reading','Supervision'],
+  tools:['Measuring tape','Camera / phone','Ladder','Scaffold'],
+  pref:['Coordination','Inspection','Commissioning','Supervision']},
+ Interior:{activities:['Partition work','False ceiling','Wardrobe / cabinet work','Wall panelling','Flooring','Painting / polishing','Glass work','Furniture fixing','Measurement / marking'],
+  materials:['Gypsum board','Plywood','Laminate','Glass','Paint','Adhesive','Hardware / hinges','Screws / nails'],
+  machines:['Drill machine','Cutter / grinder','Sander','Ladder','Scaffold'],
+  needs:['Plywood','Laminate','Glass','Hardware','Paint','Labour','Scaffold'],
+  remarks:['Finish checked','Design approval pending','Material shortage','Touch-up pending','No remarks'],
+  units:['Nos','Sq.ft','Sq.m','Sheet','Set','Box'],
+  skills:['Carpentry','False ceiling','Panelling','Polishing','Measurement','Helper work'],
+  tools:['Drill machine','Cutter / grinder','Sander','Ladder'],
+  pref:['Carpentry','False ceiling','Panelling','Helper work','Supervision']},
+ Survey:{activities:['Setting out','Level checking','Grid line marking','Benchmark transfer','Boundary survey','As-built survey','Measurement checking','Contour survey'],
+  materials:['Marking paint','Peg / nail','String line','Survey marker','Battery'],
+  machines:['Total station','Auto level','GPS / DGPS','Measuring tape','Prism pole','Tripod'],
+  needs:['Marking paint','Pegs','Battery','Helper','Drawing','Approval'],
+  remarks:['Level verified','Benchmark shifted','Drawing mismatch','Re-survey needed','Inspection pending','No remarks'],
+  units:['Nos','Mtr','Point','Sq.m','Acre'],
+  skills:['Total station','Auto level','Setting out','Level checking','As-built survey','Helper work'],
+  tools:['Total station','Auto level','GPS / DGPS','Prism pole','Measuring tape'],
+  pref:['Setting out','Level checking','As-built survey','Helper work','Supervision']},
+ 'QA/QC':{activities:['Material inspection','Concrete cube testing','Steel checking','Work inspection','NCR follow-up','Test report preparation','Calibration checking','Snag inspection'],
+  materials:['Cube mould','Test sample','Checklist','Tag / label','Seal'],
+  machines:['Compression testing machine','Slump cone','Rebound hammer','Measuring tape','Camera / phone'],
+  needs:['Test report','Approval','Labour','Sample','Calibration'],
+  remarks:['Test passed','Test failed','NCR raised','Report pending','Inspection pending','No remarks'],
+  units:['Nos','Set','Sample','Report'],
+  skills:['Inspection','Concrete testing','Documentation','NCR follow-up','Helper work'],
+  tools:['Slump cone','Rebound hammer','Measuring tape','Camera / phone'],
+  pref:['Inspection','Testing','Documentation','Supervision']},
+ Planning:{activities:['Schedule update','Progress report','Billing measurement','Quantity take-off','BOQ preparation','Drawing register','Delay analysis','Resource planning'],
+  materials:['Print paper','Stationery','File / folder'],
+  machines:['Computer / laptop','Printer','Phone','Calculator'],
+  needs:['Drawing','Approval','Measurement','Signature','Print paper'],
+  remarks:['Report submitted','Approval pending','Measurement pending','Delay recorded','No remarks'],
+  units:['Nos','Page','File','Report','Sq.m'],
+  skills:['Planning','Billing','Quantity survey','Documentation','Computer work'],
+  tools:['Computer / laptop','Printer','Calculator','Phone'],
+  pref:['Planning','Billing','Quantity survey','Documentation']},
+ Store:{activities:['Material receiving','Material issue','Stock checking','GRN preparation','Material shifting','Damage checking','Store cleaning','Record update'],
+  materials:['Register book','Tag / label','Packing items','Stationery'],
+  machines:['Weighing scale','Trolley','Forklift','Computer / laptop','Phone'],
+  needs:['Labour','Transport','Approval','Packing items','Register book'],
+  remarks:['Stock verified','Shortage found','Damage found','GRN pending','No remarks'],
+  units:['Nos','Kg','Bag','Box','Load','Set'],
+  skills:['Store keeping','Stock checking','Record keeping','Material issue','Helper work'],
+  tools:['Weighing scale','Trolley','Computer / laptop','Phone'],
+  pref:['Store keeping','Stock checking','Material issue','Helper work']},
  General:{activities:['Material shifting','Loading / unloading','Cleaning','Site preparation','Measurement / marking','Inspection','Supervision','Repair work','Other work'],
   materials:['Cleaning items','Screws / nails','Rope','Tarpaulin','Packing items'],
   machines:['Ladder','Scaffold','Crane / hydra','JCB / excavator','Wheelbarrow','Hand tools'],
@@ -566,7 +622,7 @@ function renderEntryOptions(){
  renderChips('#statusChips',STATUSES,x=>entryState.status===x,x=>{entryState.status=x;renderEntryOptions()},null);
  renderChips('#manpowerChips',[1,2,3,4,5,6,8,10],x=>entryState.manpower===x,x=>{entryState.manpower=x;$('#manpowerCustom').classList.toggle('hidden',x!=='Other');renderEntryOptions()});
  renderChips('#materialChips',o.materials,x=>entryState.materials.has(x),x=>{toggleSet(entryState.materials,x);renderEntryOptions()});
- renderChips('#machineChips',o.machines,x=>entryState.machines.has(x),x=>{toggleSet(entryState.machines,x);$('#machineCustom').classList.toggle('hidden',!entryState.machines.has('Other'));renderEntryOptions()});
+ renderChips('#machineChips',(isSuper()||['manager','engineer','supervisor','contractor'].includes(desigLevel(me?.designation)))?o.machines:o.machines.filter(x=>!HEAVY_TOOLS.includes(x)),x=>entryState.machines.has(x),x=>{toggleSet(entryState.machines,x);$('#machineCustom').classList.toggle('hidden',!entryState.machines.has('Other'));renderEntryOptions()});
  renderChips('#needChips',o.needs,x=>entryState.needs.has(x),x=>{toggleSet(entryState.needs,x);const custom=entryState.needs.has('Other');$('#needCustom').classList.toggle('hidden',!custom);$('#needQty').classList.toggle('hidden',entryState.needs.size===0);renderEntryOptions()});
  renderChips('#remarkChips',o.remarks,x=>entryState.remarks.has(x),x=>{toggleSet(entryState.remarks,x);$('#remarkCustom').classList.toggle('hidden',!entryState.remarks.has('Other'));renderEntryOptions()});
 }
@@ -623,5 +679,5 @@ $('#entryForm').addEventListener('submit',async e=>{e.preventDefault();const f=n
   for(const item of needs)await rest('/requirements',{method:'POST',body:JSON.stringify({company_id:company.id,site_id:f.get('site'),requested_by:me.id,entry_id:entry.id,item,qty:$('#needQty').value.trim(),note:`From ${entryState.trade} daily entry`,status:'pending'})});
   $('#entryDialog').close();toast('Entry submitted for admin approval');reload('log');
  }catch(err){toast(err.message)}});
-if('serviceWorker' in navigator&&location.protocol.startsWith('http')){let refreshing=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(refreshing||sessionStorage.getItem('worklyra_sw25'))return;refreshing=true;sessionStorage.setItem('worklyra_sw25','1');location.reload()});navigator.serviceWorker.register('sw.js?v=25',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{})}
+if('serviceWorker' in navigator&&location.protocol.startsWith('http')){let refreshing=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(refreshing||sessionStorage.getItem('worklyra_sw27'))return;refreshing=true;sessionStorage.setItem('worklyra_sw27','1');location.reload()});navigator.serviceWorker.register('sw.js?v=27',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{})}
 boot();

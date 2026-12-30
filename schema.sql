@@ -22,7 +22,7 @@ create table profiles (
   employee_id text,                     -- optional: company/member ID e.g. ULCCS member no.
   phone text,
   job_role text check (job_role in ('Company Admin','PM','Engineer','Site Engineer','Supervisor','Labour')),
-  trade text check (trade in ('Electrical','Plumbing','HVAC','Fire','Civil','Mechanical','Finishing','Safety','Administration','General','HVAC / MEP')),
+  trade text check (trade in ('Civil','Electrical','Plumbing','Fire','HVAC','ELV','MEP','Finishing','Interior','Mechanical','Survey','Safety','QA/QC','Planning','Store','Administration','General','HVAC / MEP')),
   company_name text,
   site_name text,
   company_invite_code text,
@@ -410,3 +410,5 @@ revoke execute on function is_company_member(uuid), has_company_role(uuid, membe
   from anon, public;
 -- Supabase auto-RLS helper must not be callable via API.
 revoke execute on function public.rls_auto_enable() from anon, authenticated, public;
+
+alter table public.profiles add column if not exists designation text;

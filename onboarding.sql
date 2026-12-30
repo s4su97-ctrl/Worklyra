@@ -21,7 +21,7 @@ alter table public.profiles add constraint profiles_job_role_check
 
 alter table public.profiles drop constraint if exists profiles_trade_check;
 alter table public.profiles add constraint profiles_trade_check
-  check (trade is null or trade in ('Electrical','Plumbing','HVAC','Fire','Civil','Mechanical','Finishing','Safety','Administration','General','HVAC / MEP'));
+  check (trade is null or trade in ('Civil','Electrical','Plumbing','Fire','HVAC','ELV','MEP','Finishing','Interior','Mechanical','Survey','Safety','QA/QC','Planning','Store','Administration','General','HVAC / MEP'));
 
 -- Membership keeps permission role (admin/supervisor/worker/viewer) + employee ID per company.
 alter table public.memberships
@@ -50,3 +50,5 @@ create policy profiles_company_read on public.profiles for select
     where mine.user_id = auth.uid() and mine.status='approved'
       and mine.role in ('admin','supervisor')
       and theirs.user_id = profiles.id and theirs.status='approved'));
+
+alter table public.profiles add column if not exists designation text;
