@@ -12,8 +12,8 @@ window.importHtml=function(){
  <p class="meta">Daily log / stock sheet import cheyyam. CSV, XLSX (ella tabs-um) or Google Sheet link. Preview kandittu mathram import aavum — duplicate rows skip cheyyum, onnum overwrite cheyyilla.</p>
  <label>Sheet file (CSV / XLSX)<input type="file" id="impFile" accept=".csv,.xlsx,.xls,text/csv"></label>
  <label>Google Sheet link<input id="impLink" placeholder="https://docs.google.com/spreadsheets/d/… (link sharing ON venam)"></label>
- <div class="row wrap"><button class="primary small-btn" onclick="impPreview()">Preview</button>
- <label style="margin:0;font-weight:600"><input type="checkbox" id="impAtt" style="width:auto;min-height:auto"> Workers &gt; 0 days-il ente attendance Present mark cheyyu</label></div>
+ <div class="row wrap"><button class="primary small-btn" onclick="impPreview()">Preview</button></div>
+ <p class="meta">Attendance: ninte peru / employee ID column-il ninnu mathram. Workers/manpower count vechu attendance mark cheyyilla.</p>
  <div id="impOut"></div></div>`};
 function impCsv(text){
  const rows=[];let row=[],cell='',q=false;
@@ -67,6 +67,31 @@ async function impXlsx(buf){
   tabs.push({name,rows})}
  return tabs}
 const impNorm=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+/* Own attendance ONLY from a column naming the signed-in person (name or
+   employee ID), a plain Attendance/Mark column, or a names list containing
+   them. Workers/manpower count is NEVER own attendance. */
+function impOwnKeys(){const keys=[];
+ const id=(typeof me!=='undefined'&&me&&(me.employee_id||''))||(typeof membership!=='undefined'&&membership&&membership.employee_id)||'';
+ if(String(id).trim())keys.push(impNorm(id));
+ const name=(typeof me!=='undefined'&&me&&me.full_name)||'';
+ if(name){keys.push(impNorm(name));const first=impNorm(String(name).split(/\s+/)[0]);if(first.length>2)keys.push(first)}
+ return[...new Set(keys.filter(Boolean))]}
+function impAttCol(head,norm){
+ const keys=impOwnKeys();
+ for(const k of keys){const i=norm.findIndex(h=>h&&h.includes(k));if(i>=0)return{idx:i,source:head[i]}}
+ let i=norm.findIndex(h=>['attendance','attendancemark','mark','presentabsent'].includes(h));
+ if(i>=0)return{idx:i,source:head[i]};
+ i=norm.findIndex(h=>h.includes('attendance')&&!h.includes('worker')&&!h.includes('manpower'));
+ if(i>=0)return{idx:i,source:head[i]};
+ return{idx:-1,source:''}}
+function impMark(v){
+ const raw=String(v??'').trim();if(!raw)return'';
+ const n=impNorm(raw),keys=impOwnKeys();
+ if(keys.some(k=>n.includes(k)))return'present';
+ if(/half/.test(n))return'half';
+ if(/^(present|p|yes|y|true|1)$/.test(n)||/^[✓✔]$/.test(raw))return'present';
+ if(/^(absent|a|no|n|false|0|leave|off)$/.test(n))return'absent';
+ return''}
 function impDate(v){
  v=String(v||'').trim();if(!v)return'';
  let m=v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);if(m)return`${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;
@@ -101,10 +126,11 @@ function impMapTab(tab){
  const body=rows.slice(hi+1).filter(r=>r.some(c=>String(c||'').trim()));
  const rawRow=r=>head.map((h,i)=>h&&String(r[i]??'').trim()?`${h}: ${r[i]}`:'').filter(Boolean).join(' | ')||r.join(' | ');
  const dateC=col('date'),workC=col('whatwork','workdone','work','activity','description');
- if(dateC>=0&&(workC>=0||col('usedmaterials','materials')>=0)){
+ const att=impAttCol(head,norm);
+ if(dateC>=0&&(workC>=0||col('usedmaterials','materials')>=0||att.idx>=0)){
   const manC=col('workerscount','workers','manpower','labour','labor'),stC=col('howsthework','status','workstatus'),
    areaC=col('sitearea','area','site','block','location'),matC=col('usedmaterials','materialsused','material','materials'),
-   attC=col('attendance','mark','present'),remC=col('remarks','remark','notes','note');
+   attC=att.idx,remC=col('remarks','remark','notes','note');
   const entries=[],attendance=[];
   for(const r of body){const date=impDate(r[dateC]);if(!date)continue;
    const work=String(r[workC]||'').trim(),area=areaC>=0?String(r[areaC]||'').trim():'',
@@ -114,13 +140,12 @@ function impMapTab(tab){
    const extra=[];if(stRaw&&status==='Ongoing'&&!/on ?going/i.test(stRaw))extra.push(stRaw);
    if(manC>=0&&String(r[manC]).trim()&&String(r[manC]).trim()!==String(man))extra.push('Workers: '+r[manC]);
    if(remC>=0&&String(r[remC]).trim())extra.push(String(r[remC]).trim());
-   entries.push({entry_date:date,block:'',area,work_done:work||'(no work text)',work_status:status,
+   if(workC>=0||matC>=0)entries.push({entry_date:date,block:'',area,work_done:work||'(no work text)',work_status:status,
     manpower:man||0,remarks:[...extra,'Imported from '+tab.name,'Raw: '+rawRow(r)].join(' · '),
     entry_materials:mats.filter(m=>m.qty>0),raw:rawRow(r),tab:tab.name});
-   if(attC>=0){const a=String(r[attC]||'').toLowerCase();
-    const mark=/half/.test(a)?'half':/absent|leave|off|^a$/.test(a)?'absent':/present|^p$/.test(a)?'present':'';
+   if(attC>=0){const mark=impMark(r[attC]);
     if(mark)attendance.push({att_date:date,mark,area})}}
-  return{kind:'log',name:tab.name,entries,attendance,headers:head}}
+  return{kind:entries.length?'log':'attendance',name:tab.name,entries,attendance,headers:head,attSource:att.source}}
  const itemC=col('item','material','dbtypespec','name','description');
  const balC=col('balancestocknow','availablestock29dec','availablestock','stockleft','balance','stock','qty','quantity');
  if(itemC>=0&&balC>=0){
@@ -152,12 +177,10 @@ window.impPreview=async()=>{
   const tabs=await impLoadTabs(),mapped=tabs.map(impMapTab);
   const entries=[],attendance=[],matMap=new Map(),rawTabs=[];let matDup=0;
   for(const t of mapped){
-   if(t.kind==='log'){entries.push(...t.entries);attendance.push(...t.attendance)}
+   if(t.kind==='log'||t.kind==='attendance'){entries.push(...t.entries);attendance.push(...t.attendance)}
    else if(t.kind==='stock')for(const m of t.materials){
     const k=m.name.toLowerCase();if(matMap.has(k)){matDup++;if(/copy/i.test(m.tab)&&!/copy/i.test(matMap.get(k).tab))continue}matMap.set(k,m)}
    else if(t.kind==='raw'&&t.rawRows.length)rawTabs.push(t)}
-  if(document.querySelector('#impAtt')?.checked&&!attendance.length)
-   for(const e of entries)if(e.manpower>0)attendance.push({att_date:e.entry_date,mark:'present',area:e.area});
   /* duplicate check */
   const eKey=e=>`${e.entry_date}|${e.work_done.toLowerCase()}|${(e.area||'').toLowerCase()}`;
   let existingE=new Set(),existingA=new Set(),existingM=new Set();
@@ -183,7 +206,7 @@ window.impPreview=async()=>{
   out.innerHTML=`<p class="line"><b>Preview</b> · Tabs: ${mapped.map(t=>impEsc(t.name)+' ('+t.kind+')').join(', ')}</p>
    <p class="meta">Work log: <b>${newEntries.length}</b> new${dates.length?` (${dates[0]} → ${dates[dates.length-1]})`:''}, ${dupE} duplicate skip · Used-material lines: <b>${usedCount}</b><br>
    Stock/materials: <b>${materials.length}</b> (${matNew} new, ${materials.length-matNew} balance update${matDup?`, ${matDup} same item vere tab-il — last tab value eduthu`:''})<br>
-   Attendance: <b>${newAtt.length}</b> new, ${dupA} duplicate skip<br>
+   Attendance: <b>${newAtt.length}</b> new, ${dupA} duplicate skip${mapped.some(t=>t.attSource)?' (source: '+mapped.filter(t=>t.attSource).map(t=>impEsc(t.attSource)).join(', ')+')':' — <b>own name/ID attendance column kandilla, workers count vechu mark cheythilla</b>'}<br>
    ${rawTabs.length?`Vere tabs (${rawTabs.map(t=>impEsc(t.name)+' '+t.rawRows.length+' rows').join(', ')}) raw notes aayi preserve cheyyum.<br>`:''}
    Full raw row ella entry remarks-ilum undaavum.</p>
    ${newEntries.slice(0,5).map(e=>`<p class="meta">• ${e.entry_date} · ${impEsc(e.area)} · ${impEsc(e.work_done)} · manpower ${e.manpower}${e.entry_materials.length?' · '+e.entry_materials.map(m=>impEsc(m.material_name)+' '+m.qty+m.unit).join(', '):''}</p>`).join('')}
