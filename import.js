@@ -249,7 +249,7 @@ window.impRun=async()=>{
     const rows=await rest('/daily_entries',{method:'POST',headers:{Prefer:'return=representation'},
      body:JSON.stringify({company_id:company.id,site_id:siteId,worker_id:me.id,entry_date:e.entry_date,
       block:e.block||null,area:e.area,work_done:e.work_done,work_status:e.work_status,manpower:e.manpower,
-      remarks:e.remarks,approval:'approved',approved_by:me.id,approved_at:new Date().toISOString()})});
+      remarks:e.remarks,approval:'approved',stock_deducted:true,approved_by:me.id,approved_at:new Date().toISOString()})});
     const mats=e.entry_materials.map(m=>{const s=data.materials.find(x=>x.name.toLowerCase()===m.material_name.toLowerCase());
      return{entry_id:rows[0].id,material_id:s?s.id:null,material_name:m.material_name,qty:m.qty,unit:m.unit}});
     if(mats.length)await rest('/entry_materials',{method:'POST',body:JSON.stringify(mats)});
@@ -271,7 +271,7 @@ window.impRun=async()=>{
     else await rest('/daily_entries',{method:'POST',body:JSON.stringify({company_id:company.id,site_id:siteId,worker_id:me.id,
      entry_date:d,area:'',work_done:'Workers attendance',work_status:'Completed',
      manpower:wl.filter(w=>!/supervisor/i.test(w.name)).length,remarks:enc,
-     approval:'approved',approved_by:me.id,approved_at:new Date().toISOString()})})}
+     approval:'approved',stock_deducted:true,approved_by:me.id,approved_at:new Date().toISOString()})})}
    for(const t of importPlan.rawTabs){
     const chunks=[];let cur='';
     for(const r of t.rawRows){if((cur+'\n'+r).length>3500){chunks.push(cur);cur=''}cur+=(cur?'\n':'')+r}
@@ -279,7 +279,7 @@ window.impRun=async()=>{
     for(let i=0;i<chunks.length;i++)
      await rest('/daily_entries',{method:'POST',body:JSON.stringify({company_id:company.id,site_id:siteId,worker_id:me.id,
       entry_date:today(),area:'Imported sheet',work_done:`Imported tab: ${t.name}${chunks.length>1?' ('+(i+1)+'/'+chunks.length+')':''}`,
-      work_status:'Completed',manpower:0,remarks:chunks[i],approval:'approved',approved_by:me.id,approved_at:new Date().toISOString()})})}
+      work_status:'Completed',manpower:0,remarks:chunks[i],approval:'approved',stock_deducted:true,approved_by:me.id,approved_at:new Date().toISOString()})})}
    toast(`Imported: ${okE} log, ${importPlan.materials.length} materials, ${importPlan.attendance.length} attendance`);
    await loadData();rendered.clear();renderApp();switchTab('settings')}
   importPlan=null;
