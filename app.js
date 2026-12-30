@@ -31,7 +31,7 @@ function guestStockAdjust(mats,sign){const g=guestStore();g.materials=g.material
   if(!s){s={name:baseName,unit:m.unit||'Nos',balance:0};g.materials.push(s)}
   s.balance=Number(s.balance||0)+sign*Number(m.qty||0)}
  saveGuestStore(g)}
-const role=()=>membership?.role||'viewer',roleLabel=r=>ROLE_LABEL[r]||r||'Viewer',memberRoleLabel=m=>m?.role==='admin'?'Company Admin':(m?.job_role||m?.profiles?.job_role||roleLabel(m?.role)),isAdmin=()=>role()==='admin',isSuper=()=>['admin','supervisor'].includes(role()),canEdit=()=>['admin','supervisor','worker'].includes(role());
+const role=()=>membership?.role||'viewer',roleLabel=r=>ROLE_LABEL[r]||r||'Viewer',memberRoleLabel=m=>m?.role==='admin'?'Company Admin':(m?.job_role||m?.profiles?.job_role||roleLabel(m?.role)),isAdmin=()=>role()==='admin',isSuper=()=>['admin','supervisor'].includes(role()),canEdit=()=>['admin','supervisor','worker'].includes(role()),canCreateEntry=()=>!isAdmin()&&['supervisor','worker'].includes(role());
 /* Log permissions: Labour/worker sees ONLY own work/log/attendance.
    Supervisor & above view team date log. Edit Admin only. */
 const canViewLog=()=>isSuper()||role()==='worker',canEditLog=()=>isAdmin();
@@ -260,7 +260,7 @@ function renderApp(){
  $('#siteLine').textContent=data.sites.length?data.sites[0].name+(data.sites.length>1?' +'+(data.sites.length-1):''):'No site yet';
  $('#companyLine').textContent=company.name;
  $('#helloLine').textContent='Hello, '+String(me.full_name||'').split(' ')[0]+'!';
- $('#newEntryBtn').style.display=canEdit()&&data.sites.length?'':'none';
+ $('#newEntryBtn').style.display=canCreateEntry()&&data.sites.length?'':'none';
  rendered.clear();renderPage(currentPage,true);switchTab(currentPage);
 }
 async function reload(page){await loadData();renderApp();if(page)switchTab(page)}
@@ -1127,11 +1127,15 @@ function syncMaterialRows(){
  rows.forEach(r=>{if(!r.parentNode)$('#materialRows').append(r)});
 }
 $('#matSearch')?.addEventListener('input',e=>{const q=e.target.value.toLowerCase().trim();$$('#materialGrid .mat-count-field').forEach(f=>f.classList.toggle('hidden',!!q&&!f.dataset.search.includes(q)))});
-$('#newEntryBtn').onclick=()=>{const f=$('#entryForm');f.reset();f.date.value=today();f.date.max=today();
+function workerDetailRow(name='',id=''){const d=document.createElement('div');d.className='grid2 entry-grid2 worker-detail-row';d.innerHTML=`<label>Worker name<input class="wd-name" placeholder="Name" value="${esc(name)}"></label><label>Number / ID<input class="wd-id" placeholder="Number / ID" value="${esc(id)}"></label>`;return d}
+$('#addWorkerDetail').onclick=()=>{const r=workerDetailRow();$('#workerDetailRows').append(r);r.querySelector('.wd-name').focus()};
+$('#newEntryBtn').onclick=()=>{if(!canCreateEntry())return toast('Admin entry venda — approve cheyyu');const f=$('#entryForm');f.reset();f.date.value=today();f.date.max=today();
  Object.assign(entryState,{trade:isAdmin()?(myDept()||'General'):myDept(),activity:'',status:'Ongoing',manpower:0,siteId:data.sites[0]?.id||'',block:'',area:''});
  entryState.workers.clear();if(me?.id)entryState.workers.add(me.id);
  entryState.materials.clear();entryState.machines.clear();entryState.needs.clear();entryState.remarks.clear();entryState.lastMaterialItem='';
  $('#siteSelect').innerHTML=data.sites.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('');
+ $('#workerDetailsBox').classList.toggle('hidden',role()!=='supervisor');
+ $('#workerDetailRows').innerHTML='';if(role()==='supervisor'){const ws=data.members.filter(m=>m.role==='worker'&&m.status==='approved');(ws.length?ws.slice(0,6):[null,null,null]).forEach(m=>$('#workerDetailRows').append(workerDetailRow(m?.profiles?.full_name||'',m?(m.employee_id||m.profiles?.employee_id||'') :'')))}
  $('#materialRows').innerHTML='';renderEntryOptions();refreshMaterials(true);
  $('#entryDialog').showModal()};
 $('#closeEntry').onclick=()=>$('#entryDialog').close();
@@ -1142,18 +1146,19 @@ function collectEntryMaterials(){
  const add=$$('#additionalRows .add-entry-row').map(r=>({material_name:r.querySelector('.add-name').value.trim(),qty:Number(r.querySelector('.add-qty').value||0),unit:r.querySelector('.add-unit').value,stock_id:null})).filter(m=>m.material_name&&m.qty>0);
  return [...grid,...free,...add];
 }
-$('#entryForm').addEventListener('submit',async e=>{e.preventDefault();const f=new FormData(e.target);
+$('#entryForm').addEventListener('submit',async e=>{e.preventDefault();if(!canCreateEntry())return toast('Admin entry venda — approve cheyyu');const f=new FormData(e.target);
  const activity=$('#workDone').value.trim();
  if(!activity)return toast('എന്ത് പണി ചെയ്തു എന്ന് type cheyyu');
  const bf=$('#blockFloor').value.trim();const block=bf;const area='';
  entryState.status=$('#statusSelect').value;
- const manpower=Number($('#workersCount').value||0);
+ const manualWorkers=role()==='supervisor'?$$('.worker-detail-row').map(r=>({name:r.querySelector('.wd-name').value.trim(),id:r.querySelector('.wd-id').value.trim()})).filter(w=>w.name||w.id):[];
+ const manpower=Number($('#workersCount').value||0)||manualWorkers.length;
  const ambiguous=$$('.material-row').map(r=>r.querySelector('.mat-name')).find(el=>{const n=el.value.trim();return n&&!el.dataset.id&&data.materials.filter(m=>m.name.toLowerCase().includes(n.toLowerCase())).length>1});
  if(ambiguous)return toast('Exact stock material touch cheythu select cheyyu: '+ambiguous.value);
  const noQty=$$('.material-row').find(r=>r.querySelector('.mat-name').value.trim()&&!(Number(r.querySelector('.mat-qty').value)>0));
  if(noQty){noQty.querySelector('.mat-qty').focus();return toast('Count kodukku: '+noQty.querySelector('.mat-name').value.trim()+' — '+noQty.querySelector('.mat-unit').value+' ethra?')}
  const remarks=[...entryState.remarks].filter(x=>x!=='Other'&&x!=='No remarks');
- const workerTag=entryState.workers.size?'[workers]'+[...entryState.workers].map(id=>{const m=data.members.find(x=>x.user_id===id);return (m?.profiles?.full_name||me.full_name)+'|'+(memberEmp(id)||'')+'|present'}).join(';')+'[/workers]':'';
+ const workerTag=(manualWorkers.length||entryState.workers.size)?'[workers]'+[...manualWorkers.map(w=>(w.name||'Worker')+'|'+w.id+'|present'),...(manualWorkers.length?[]:[...entryState.workers].map(id=>{const m=data.members.find(x=>x.user_id===id);return (m?.profiles?.full_name||me.full_name)+'|'+(memberEmp(id)||'')+'|present'}))].join(';')+'[/workers]':'';
  if($('#remarkText').value.trim())remarks.push($('#remarkText').value.trim());
  if(guestMode){
   const mats=collectEntryMaterials();
@@ -1186,7 +1191,7 @@ $('#entryForm').addEventListener('submit',async e=>{e.preventDefault();const f=n
   for(const item of needs)await rest('/requirements',{method:'POST',body:JSON.stringify({company_id:company.id,site_id:f.get('site'),requested_by:me.id,entry_id:entry.id,item,qty:'',note:`From ${entryState.trade} daily entry`,status:'pending'})});
   $('#entryDialog').close();toast(isAdmin()?'Entry saved · stock auto deducted':'Entry submitted for admin approval');reload('log');if(window.syncSoon)syncSoon();
  }catch(err){toast(err.message)}});
-if('serviceWorker' in navigator&&location.protocol.startsWith('http')){let refreshing=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(refreshing||sessionStorage.getItem('worklyra_sw53'))return;refreshing=true;sessionStorage.setItem('worklyra_sw53','1');location.reload()});navigator.serviceWorker.register('sw.js?v=53',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{})}
+if('serviceWorker' in navigator&&location.protocol.startsWith('http')){let refreshing=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(refreshing||sessionStorage.getItem('worklyra_sw55'))return;refreshing=true;sessionStorage.setItem('worklyra_sw55','1');location.reload()});navigator.serviceWorker.register('sw.js?v=55',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{})}
 
 /* Role Preview: sample data only, writes blocked, exit restores Admin */
 window.startRolePreview=label=>{
