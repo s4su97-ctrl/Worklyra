@@ -4,7 +4,7 @@ const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMon
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let session=null;try{session=JSON.parse(localStorage.getItem('worklyra_session'))}catch{}
 let me=null,company=null,membership=null,data={sites:[],materials:[],entries:[],requirements:[],attendance:[],files:[],members:[]};
-const PREVIEW=true; /* Temporary: hide login, demo inside. Set false after Google/email setup. */
+const PREVIEW=false; /* Google/email login live. Phone OTP hidden until SMS provider setup. */
 let theme=localStorage.getItem('worklyra_theme')||'light';document.body.classList.toggle('dark',theme==='dark');
 let currentPage='attendance',calCursor=new Date(),selectedDate=today(),calPersonId='',logDate=today();
 const role=()=>membership?.role||'viewer',isAdmin=()=>role()==='admin',isSuper=()=>['admin','supervisor'].includes(role()),canEdit=()=>['admin','supervisor','worker'].includes(role());
@@ -119,7 +119,7 @@ $('#backToLogin').onclick=()=>show('loginView');
 $('#googleLogin').onclick=()=>{location.href=SB+'/auth/v1/authorize?provider=google&redirect_to='+encodeURIComponent(location.origin+location.pathname)};
 let otpMode='phone';
 function openOtp(mode){otpMode=mode;$('#otpTitle').textContent=mode==='phone'?'Phone OTP login':'Email OTP login';$('#otpTargetLabel').firstChild.textContent=mode==='phone'?'Phone number':'Email';const t=$('#otpTarget');t.value='';t.placeholder=mode==='phone'?'+91XXXXXXXXXX':'you@company.com';t.type=mode==='phone'?'tel':'email';$('#otpCode').value='';show('otpView')}
-$('#phoneOtpLogin').onclick=()=>openOtp('phone');
+const _ph=$('#phoneOtpLogin');if(_ph)_ph.onclick=()=>openOtp('phone');
 $('#emailOtpLogin').onclick=()=>openOtp('email');
 $('#otpBack').onclick=()=>show('loginView');
 function otpTargetVal(){let v=$('#otpTarget').value.trim();if(otpMode==='phone'){v=v.replace(/[\s-]/g,'');if(/^[6-9]\d{9}$/.test(v))v='+91'+v}return v.toLowerCase()}
