@@ -328,7 +328,10 @@ window.decideEntry=async(id,decision)=>{try{
  if(decision==='approved')await rest('/rpc/approve_entry',{method:'POST',body:JSON.stringify({p_entry:id})});
  else await rest(`/daily_entries?id=eq.${id}`,{method:'PATCH',body:JSON.stringify({approval:'rejected'})});
  toast(decision==='approved'?'Approved · stock deducted':'Rejected');reload('log')}catch(e){toast(e.message)}};
-function renderMaterial(){if(guestMode){$('#tab-material').innerHTML=`<div class="page-head"><h3><img class="ic" src="icons/package.svg" alt="">Material</h3></div><div class="card muted">Material stock is for company team mode. Guest mode has own attendance &amp; work log only.</div>`;return}const mats=visibleMaterials(),reqs=visibleRequirements();const low=mats.filter(m=>Number(m.balance)<=Number(m.low_threshold)).length;
+function renderMaterial(){if(guestMode){const gm=guestStore().materials||[];
+ $('#tab-material').innerHTML=`<div class="page-head"><h3><img class="ic" src="icons/package.svg" alt="">Material</h3><span class="meta">${gm.length} items · this phone</span></div>`+
+ (gm.length?`<div class="card compact"><table><tr><th>Item</th><th>Balance</th></tr>${gm.map(m=>`<tr><td><b>${esc(m.name)}</b><br><span class="meta">${esc(m.raw||'')}</span></td><td><b>${m.balance} ${esc(m.unit)}</b></td></tr>`).join('')}</table></div>`
+ :`<div class="card muted">Stock illa. Settings → Import sheet vechu stock tab import cheyyam.</div>`);return}const mats=visibleMaterials(),reqs=visibleRequirements();const low=mats.filter(m=>Number(m.balance)<=Number(m.low_threshold)).length;
  $('#tab-material').innerHTML=`<div class="page-head"><h3><img class="ic" src="icons/package.svg" alt="">Material</h3>
  <span class="meta">${low?low+' low stock':'Stock OK'}</span></div>
  ${isAdmin()?`<div class="chip-grid dept-grid">${['All',...DEPARTMENTS].map(d=>`<button type="button" class="opt-chip${matDeptFilter===d?' selected':''}" onclick="setMatDeptFilter('${d}')">${d}</button>`).join('')}</div>`:`<span class="pill">${myDept()} department</span>`}
@@ -451,6 +454,7 @@ function renderSettings(){
    <div class="setting-row"><span>Export / share log</span><button class="small-btn primary" onclick="guestExport()">Share</button></div>
    <div class="setting-row"><span>Dark mode</span><button class="small-btn ${dark?'primary':''}" onclick="toggleTheme()">${dark?'On':'Off'}</button></div>
    <div class="setting-row"><span>Clear guest data</span><button class="small-btn danger" onclick="guestClear()">Clear</button></div></div>
+  ${typeof importHtml==='function'?importHtml():''}
   ${IOS_INSTALL_HTML}
   <button class="danger big logout-bottom" onclick="exitGuest()"><img class="ic ic-white" src="icons/log-out.svg" alt="">Exit Guest mode</button>`;
   return}
@@ -468,6 +472,7 @@ function renderSettings(){
   <label>Department<select id="previewDept">${DEPARTMENTS.map(d=>`<option ${d==='Electrical'?'selected':''}>${d}</option>`).join('')}</select></label></div>`:''}
  ${assessmentHtml()}
  ${adminHtml()}
+ ${typeof importHtml==='function'?importHtml():''}
  ${IOS_INSTALL_HTML}
  <button class="danger big logout-bottom" onclick="logout()"><img class="ic ic-white" src="icons/log-out.svg" alt="">Logout</button>`;
 }
@@ -806,7 +811,7 @@ $('#entryForm').addEventListener('submit',async e=>{e.preventDefault();const f=n
   for(const item of needs)await rest('/requirements',{method:'POST',body:JSON.stringify({company_id:company.id,site_id:f.get('site'),requested_by:me.id,entry_id:entry.id,item,qty:$('#needQty').value.trim(),note:`From ${entryState.trade} daily entry`,status:'pending'})});
   $('#entryDialog').close();toast('Entry submitted for admin approval');reload('log');
  }catch(err){toast(err.message)}});
-if('serviceWorker' in navigator&&location.protocol.startsWith('http')){let refreshing=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(refreshing||sessionStorage.getItem('worklyra_sw34'))return;refreshing=true;sessionStorage.setItem('worklyra_sw34','1');location.reload()});navigator.serviceWorker.register('sw.js?v=34',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{})}
+if('serviceWorker' in navigator&&location.protocol.startsWith('http')){let refreshing=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(refreshing||sessionStorage.getItem('worklyra_sw36'))return;refreshing=true;sessionStorage.setItem('worklyra_sw36','1');location.reload()});navigator.serviceWorker.register('sw.js?v=36',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{})}
 
 /* Role Preview: sample data only, writes blocked, exit restores Admin */
 window.startRolePreview=label=>{
