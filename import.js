@@ -7,9 +7,10 @@ const impEsc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':
 window.importHtml=function(){
  if(typeof rolePreview!=='undefined'&&rolePreview)return'';
  const cloud=typeof guestMode!=='undefined'&&!guestMode;
- if(cloud&&!(typeof isAdmin==='function'&&isAdmin()))return'';
- return `<div class="card compact" id="importCard"><h3>Import sheet</h3>
- <p class="meta">Daily log / stock sheet import cheyyam. CSV, XLSX (ella tabs-um) or Google Sheet link. Preview kandittu mathram import aavum — duplicate rows skip cheyyum, onnum overwrite cheyyilla.</p>
+ if(cloud&&!(typeof isSuper==='function'&&isSuper()))return'';
+ return `<div class="card compact" id="importCard"><h3>Material list / Import sheet</h3>
+ <p class="meta">Engineer / Supervisor material list upload cheythaal ella labour entry form-ilum auto update aavum. Daily log / stock sheet import cheyyam. CSV, XLSX (ella tabs-um) or Google Sheet link. Preview kandittu mathram import aavum — duplicate rows skip cheyyum, onnum overwrite cheyyilla.</p>
+ <label>Department (material list)<select id="impDept">${(typeof DEPARTMENTS!=='undefined'?DEPARTMENTS:['General']).map(d=>`<option ${typeof myDept==='function'&&myDept()===d?'selected':''}>${d}</option>`).join('')}</select></label>
  <label>Sheet file (CSV / XLSX)<input type="file" id="impFile" accept=".csv,.xlsx,.xls,text/csv"></label>
  <label>Google Sheet link<input id="impLink" placeholder="https://docs.google.com/spreadsheets/d/… (link sharing ON venam)"></label>
  <div class="row wrap"><button class="primary small-btn" onclick="impPreview()">Preview</button></div>
@@ -161,13 +162,13 @@ function impMapTab(tab){
   return{kind:entries.length?'log':'attendance',name:tab.name,entries,attendance,workerDays,headers:head,attSource:att.source}}
  const itemC=col('item','material','dbtypespec','name','description');
  const balC=col('balancestocknow','availablestock29dec','availablestock','stockleft','balance','stock','qty','quantity');
- if(itemC>=0&&balC>=0){
-  const unitC=col('unit','uom'),lowC=col('lowbelow','lowthreshold','minimum');
+ if(itemC>=0&&(balC>=0||col('unit','uom')>=0||col('department','dept','trade')>=0)){
+  const unitC=col('unit','uom'),lowC=col('lowbelow','lowthreshold','minimum'),deptC=col('department','dept','trade');
   const materials=[];
   for(const r of body){const name=String(r[itemC]||'').trim();if(!name||/^(total|sl ?no)$/i.test(name))continue;
-   const bal=impNum(r[balC]);if(bal===null)continue;
+   const bal=balC>=0?impNum(r[balC]):0;if(bal===null)continue;
    const unit=unitC>=0&&String(r[unitC]).trim()?String(r[unitC]).trim():(/\bwire\b|\bcable\b/i.test(name)?'m':'Nos');
-   materials.push({name,unit,balance:bal,low_threshold:lowC>=0?(impNum(r[lowC])||0):0,raw:rawRow(r),tab:tab.name})}
+   materials.push({name,unit,balance:bal,department:deptC>=0?String(r[deptC]||'').trim():'',low_threshold:lowC>=0?(impNum(r[lowC])||0):0,raw:rawRow(r),tab:tab.name})}
   return{kind:'stock',name:tab.name,materials,headers:head}}
  return{kind:'raw',name:tab.name,headers:head,rawRows:body.map(rawRow)}}
 async function impLoadTabs(){
@@ -242,7 +243,7 @@ window.impRun=async()=>{
    saveGuestStore(g);loadGuestData();rendered.clear();renderApp();switchTab('settings');
    toast(`Imported: ${importPlan.entries.length} log, ${importPlan.materials.length} materials, ${importPlan.attendance.length} attendance`)}
   else{
-   if(!isAdmin())throw new Error('Company Admin login venam');
+   if(!isSuper())throw new Error('Admin / Engineer / Supervisor login venam');
    const siteId=data.sites[0]?.id;if(!siteId)throw new Error('Aadyam oru site add cheyyu');
    let okE=0;
    for(const e of importPlan.entries){
@@ -254,10 +255,15 @@ window.impRun=async()=>{
      return{entry_id:rows[0].id,material_id:s?s.id:null,material_name:m.material_name,qty:m.qty,unit:m.unit}});
     if(mats.length)await rest('/entry_materials',{method:'POST',body:JSON.stringify(mats)});
     okE++}
-   for(const m of importPlan.materials)
-    await rest('/materials?on_conflict=company_id,site_id,name',{method:'POST',
+   const impDept=document.querySelector('#impDept')?.value||'General';
+   for(const m of importPlan.materials){
+    const row={company_id:company.id,site_id:siteId,name:m.name,unit:m.unit,balance:m.balance,low_threshold:m.low_threshold||0};
+    try{await rest('/materials?on_conflict=company_id,site_id,name',{method:'POST',
      headers:{Prefer:'resolution=merge-duplicates,return=representation'},
-     body:JSON.stringify({company_id:company.id,site_id:siteId,name:m.name,unit:m.unit,balance:m.balance,low_threshold:m.low_threshold||0})});
+     body:JSON.stringify({...row,department:(typeof DEPARTMENTS!=='undefined'&&DEPARTMENTS.includes(m.department))?m.department:impDept})})}
+    catch(e){if(!/department|column|schema/i.test(e.message))throw e;
+     await rest('/materials?on_conflict=company_id,site_id,name',{method:'POST',
+      headers:{Prefer:'resolution=merge-duplicates,return=representation'},body:JSON.stringify(row)})}}
    for(const a of importPlan.attendance)
     await rest('/attendance?on_conflict=company_id,worker_id,att_date',{method:'POST',
      headers:{Prefer:'resolution=ignore-duplicates,return=representation'},
@@ -291,7 +297,7 @@ window.impRun=async()=>{
 window.exportHtml=function(){
  if(typeof rolePreview!=='undefined'&&rolePreview)return'';
  const cloud=typeof guestMode!=='undefined'&&!guestMode;
- if(cloud&&!(typeof isAdmin==='function'&&isAdmin()))return'';
+ if(cloud&&!(typeof isSuper==='function'&&isSuper()))return'';
  return `<div class="card compact"><h3>Export full details</h3>
  <p class="meta">Attendance, work log, used materials, stock, requirements, files (details only), members — ellaam oru sheet-il. ${cloud?'Company cloud full data.':'Phone-ile guest data.'}</p>
  <div class="row wrap"><button class="primary small-btn" onclick="expRun('xlsx')">Export XLSX</button>
@@ -306,7 +312,7 @@ async function expCollect(){
    materials:g.materials||[],requirements:[],files:[],
    members:[{role:'Guest',status:'approved',profiles:{full_name:g.name||'Guest',job_role:g.role||'Guest',trade:g.dept||'General'}}],
    raw:g.rawImports||[]}}
- if(!isAdmin())throw new Error('Company Admin login venam');
+ if(!isSuper())throw new Error('Admin / Engineer / Supervisor login venam');
  const q=`company_id=eq.${company.id}`;
  const [entries,attendance,materials,requirements,files,members]=await Promise.all([
   rest(`/daily_entries?${q}&select=*,entry_materials(*),entry_machines(*),profiles!daily_entries_worker_id_fkey(full_name,employee_id),sites(name)&order=entry_date.asc,created_at.asc&limit=5000`),

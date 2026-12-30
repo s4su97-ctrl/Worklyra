@@ -662,3 +662,5 @@ body.dark .spec-chip.selected{background:#7c3aed}
 body.dark .mat-count-field input{background:rgba(29,29,32,.8);border-color:#38245f}
 @media(max-width:380px){.mat-count-grid{gap:7px}.mat-count-field{font-size:12px}}
 .add-entry-row{display:grid;grid-template-columns:1.6fr .7fr .7fr;gap:8px;margin-top:8px}.add-entry-row input,.add-entry-row select{min-height:46px}
+.mat-group-row{display:flex;gap:6px}.mat-group-row select{flex:1.2;min-width:0;min-height:46px;border:1.5px solid #e3d9ff;border-radius:13px;background:rgba(255,255,255,.85);padding:0 8px;font-weight:700}
+.mat-group-row input{flex:1;min-width:0}body.dark .mat-group-row select{background:rgba(29,29,32,.8);border-color:#38245f;color:#eee}
