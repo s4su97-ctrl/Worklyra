@@ -433,6 +433,9 @@ function assessmentHtml(){
  <p class="meta">Skills: ${esc((p.skills||[]).join(', ')||'—')}<br>Tools: ${esc((p.tools_known||[]).join(', ')||'—')}<br>Preferred: ${esc(p.preferred_work||'—')}</p></details>`}).join('')}</div>`;
 }
 /* Settings */
+const IOS_INSTALL_HTML=`<div class="card compact ios-install-card"><h3>Add to Home Screen</h3><div class="ios-install"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAIAAACyr5FlAAAE90lEQVR4nO3dO06bXRSF4U2UCkXCNUPAHT2eC3NgGMwhc2EAdEyBmgKlTuEIOdjL/i7nsvc+71P8Sn5FxpJf1rE/c7m6uXsw4JQfve8A/CIOSMQBiTggEQck4oBEHJCIAxJxQCIOSMQBiTggEQck4oBEHJCIAxJxQCIOSMQBiTggEQck4oBEHJCIAxJxQCIOSMQBiTggEQck4oBEHJCIAxJxQPrZ+w5gqven18O/3j7f1/6IV/zYJ/++ZXGoaiLE4dqZLA5VSoTnHH5NLGPWv5yFOCARh1Nzx6DGeBAHJOLwaNkMFB8P4oBEHJCIAxJxQCIOj5Zd8Sx+nZQ4+qh0TbOsnnF8vL10/OjdvT+9FnxHrcbbK63fsh88iL3DJr7+3OAt+LlavCt7PojNdlf7DngzfTD6vitbJY5Z8zBaHAse715fz1HsWOG8KGsfxP6x3/838FeCLY5jqOVY/CKlyzOSYq9WFj/GTI5bXOcIoNcLGeJoJ8SFr0Mu4uBkOaPj9Y+ScQz11HKucLNhTpYDSt/LpsQBqXAcvKA9KeKZYiyHZ93fiiOO6oLOhhGHW91nw2rEwdOOQ3Fnw1gOnDHKD2/5NkvOr9d5OFPM23LUOFk+3l6Ob/bk/ywu9JlileLw83l5vgCfz3KczIZ5W46ypjz29fqIPhuWOI7pj7qr/fAzG1Yvjr4vaOfeiKs+/Ei7HH0lOFMsZRzLZsDDeLg6U8xnHB4epzVyzIZVjaPLC9o1YfWN0ttsmM/lCC3NbFiyOKKfR97UjSPcO7S9Pq7DM8UyLYeH2ch0plimOOLyORuWJo6Cs7H4ppLNhjWII9zTjsbczoblWI7iGQ3S5UUZ4vAg35lizuNI/xns+UyxNnFUvY5eKaBZN5tyNsz5cuTmfDYsehxVz52JN551NqxZHLygjSjwcoTuxv+ZYqHjaOBif4nPFAsRx8lHiNlooF0cfr7TaZYzFeaeDQuxHMeYjTZCxoE2msZR5AVt+9k4+RHTnyk21HJstrvuz3sCnSk2VBwFjTAbFi6O9b+4Y9l4FDnLYs2GtY8jwXX0QWbDYi1H39/346fOZiLFUUqXp6XhzhQbIY6yKYxzpliXOLq/nlx8HxafLBFnw9IvR9kQ//z+VfDW/EsehwdBZ8N6xRH3ZBlK5uXgTFkpcxwexD1TLHEcU2Zj+rQMOBvWMY4RjvzQs2FZl2N6eVP+5ZizYVnjQBE946h0sjg5sKKfKcZy2KWYhj1TLF8czEZB2eJYRiU18mxY9zjKfqIzG2WxHJCI45/j1Rn8TLFMcXCmFNc/DicPqv1/T5gN8xBHEU4KyzQbliaOspiNPRdxrPy8LzgbThbIiVF+l/0s14+f+z/MmpBkZ4o5WY41qn6uXz9+foUyoPBxFHdc2z6R85Xkmw3zc6xstrsF3zLU8inCZrszu7eRvunNSxyuHJZ63N/XSHxVknI2zNWxMncGas/GxZ8EdPt8nzWLPUdxuDK9vMR9+Iqj7BcGYyVfcVjp7zfBGu7isEuPPWU0c3Vz99D7PkjfXtySRWOu40BfHo8VOEEckIgDEnFAIg5IxAGJOCARByTigEQckIgDEnFAIg5IxAGJOCARByTigEQckIgDEnFAIg5IxAGJOCARByTigEQckIgDEnFAIg5IxAGJOCARByTigEQckIgDEnFAIg5IxAGJOCARByTigPQX219pyxJKuQ8AAAAASUVORK5CYII=" alt="Worklyra icon"><div><b>Worklyra</b><span>iPhone Safari: Share → Add to Home Screen → Add. Icon tap cheythaal full-screen app pole open aavum.</span></div></div></div>`;
+if(window.matchMedia('(display-mode: standalone)').matches||navigator.standalone)document.body.classList.add('standalone');
+
 function renderSettings(){
  const dark=document.body.classList.contains('dark');
  if(guestMode){const g=guestStore();
@@ -448,6 +451,7 @@ function renderSettings(){
    <div class="setting-row"><span>Export / share log</span><button class="small-btn primary" onclick="guestExport()">Share</button></div>
    <div class="setting-row"><span>Dark mode</span><button class="small-btn ${dark?'primary':''}" onclick="toggleTheme()">${dark?'On':'Off'}</button></div>
    <div class="setting-row"><span>Clear guest data</span><button class="small-btn danger" onclick="guestClear()">Clear</button></div></div>
+  ${IOS_INSTALL_HTML}
   <button class="danger big logout-bottom" onclick="exitGuest()"><img class="ic ic-white" src="icons/log-out.svg" alt="">Exit Guest mode</button>`;
   return}
  $('#tab-settings').innerHTML=`<div class="page-head"><h3><img class="ic" src="icons/settings.svg" alt="">Settings</h3><span class="meta">${esc(isAdmin()?'Company Admin':(me.job_role||roleLabel(role())))}</span></div>
@@ -464,6 +468,7 @@ function renderSettings(){
   <label>Department<select id="previewDept">${DEPARTMENTS.map(d=>`<option ${d==='Electrical'?'selected':''}>${d}</option>`).join('')}</select></label></div>`:''}
  ${assessmentHtml()}
  ${adminHtml()}
+ ${IOS_INSTALL_HTML}
  <button class="danger big logout-bottom" onclick="logout()"><img class="ic ic-white" src="icons/log-out.svg" alt="">Logout</button>`;
 }
 window.toggleTheme=()=>{const dark=document.body.classList.toggle('dark');localStorage.setItem('worklyra_theme',dark?'dark':'light');renderSettings()};
@@ -801,7 +806,7 @@ $('#entryForm').addEventListener('submit',async e=>{e.preventDefault();const f=n
   for(const item of needs)await rest('/requirements',{method:'POST',body:JSON.stringify({company_id:company.id,site_id:f.get('site'),requested_by:me.id,entry_id:entry.id,item,qty:$('#needQty').value.trim(),note:`From ${entryState.trade} daily entry`,status:'pending'})});
   $('#entryDialog').close();toast('Entry submitted for admin approval');reload('log');
  }catch(err){toast(err.message)}});
-if('serviceWorker' in navigator&&location.protocol.startsWith('http')){let refreshing=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(refreshing||sessionStorage.getItem('worklyra_sw33'))return;refreshing=true;sessionStorage.setItem('worklyra_sw33','1');location.reload()});navigator.serviceWorker.register('sw.js?v=33',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{})}
+if('serviceWorker' in navigator&&location.protocol.startsWith('http')){let refreshing=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(refreshing||sessionStorage.getItem('worklyra_sw34'))return;refreshing=true;sessionStorage.setItem('worklyra_sw34','1');location.reload()});navigator.serviceWorker.register('sw.js?v=34',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{})}
 
 /* Role Preview: sample data only, writes blocked, exit restores Admin */
 window.startRolePreview=label=>{
