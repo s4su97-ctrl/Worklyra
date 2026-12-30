@@ -10,12 +10,17 @@ function syncCfg(){try{return JSON.parse(localStorage.getItem(SYNC_KEY))||{}}cat
 function syncSave(c){localStorage.setItem(SYNC_KEY,JSON.stringify(c))}
 const syncEsc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const syncId=v=>{const m=String(v||'').match(/spreadsheets\/d\/([\w-]+)/);return m?m[1]:String(v||'').trim()};
+const SYNC_TOKEN_KEY='worklyra_google_sheets_token';
+function syncToken(){try{const t=JSON.parse(localStorage.getItem(SYNC_TOKEN_KEY));if(t&&t.token&&t.exp>Date.now()+60000)return t.token}catch{}
+ return (typeof session!=='undefined'&&session&&session.provider_token)||null}
+function syncSaveToken(token,expiresIn){try{localStorage.setItem(SYNC_TOKEN_KEY,JSON.stringify({token,exp:Date.now()+Number(expiresIn||3600)*1000}))}catch{}
+ if(typeof session!=='undefined'&&session){session.provider_token=token;try{localStorage.setItem('worklyra_session',JSON.stringify(session))}catch{}}}
 const syncHash=s=>{let h=5381;for(let i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))>>>0;return String(h)};
 window.syncHtml=function(){
  if(typeof guestMode!=='undefined'&&guestMode)return'';
  if(typeof rolePreview!=='undefined'&&rolePreview)return'';
  if(!(typeof isAdmin==='function'&&isAdmin()))return'';
- const c=syncCfg(),connected=!!(typeof session!=='undefined'&&session&&session.provider_token);
+ const c=syncCfg(),connected=!!syncToken();
  return `<div class="card compact" id="syncCard"><h3>Google Sheet sync</h3>
  <p class="meta">Daily Progress Log sheet-um app-um two-way sync. Sheet-il update cheythaal app-il varum, app-il entry ittaal sheet-ilum varum. Duplicate varilla.</p>
  <label>Google Sheet link<input id="syncLink" value="${syncEsc(c.link||SYNC_DEFAULT)}"></label>
@@ -29,19 +34,39 @@ window.syncHtml=function(){
 window.syncToggleAuto=()=>{const c=syncCfg();c.auto=!c.auto;c.link=document.querySelector('#syncLink')?.value||c.link;syncSave(c);renderSettings();if(c.auto)syncNow(false)};
 window.syncConnect=()=>{
  const link=document.querySelector('#syncLink')?.value||SYNC_DEFAULT;
- const c=syncCfg();c.link=link;c.pending=true;syncSave(c);
- const redirect=location.origin+location.pathname;
- const qp=encodeURIComponent(JSON.stringify({access_type:'offline',prompt:'consent'}));
- location.href=SB+'/auth/v1/authorize?provider=google&redirect_to='+encodeURIComponent(redirect)
-  +'&scopes='+encodeURIComponent('https://www.googleapis.com/auth/spreadsheets')+'&query_params='+qp};
+ const c=syncCfg();c.link=link;c.pending=true;c.lastStatus='Google permission open aavunnu…';syncSave(c);
+ const st=document.querySelector('#syncStatus');if(st)st.textContent=c.lastStatus;
+ const done=tok=>{syncSaveToken(tok.access_token,tok.expires_in);
+  const cc=syncCfg();cc.pending=false;cc.lastStatus='Connected ✓ Sync cheyyunnu…';syncSave(cc);
+  if(typeof renderSettings==='function')renderSettings();
+  if(typeof toast==='function')toast('Google Sheet connected ✓');
+  syncNow(true)};
+ const fallback=()=>{const redirect=location.origin+location.pathname;
+  const qp=encodeURIComponent(JSON.stringify({access_type:'offline',prompt:'consent'}));
+  location.href=SB+'/auth/v1/authorize?provider=google&redirect_to='+encodeURIComponent(redirect)
+   +'&scopes='+encodeURIComponent('https://www.googleapis.com/auth/spreadsheets')+'&query_params='+qp};
+ /* GIS token popup stays inside iOS PWA — no restart, token lands here.
+    Supabase redirect opened Safari with separate storage, losing token. */
+ const start=()=>{try{
+   const client=google.accounts.oauth2.initTokenClient({
+    client_id:'446473177137-qlmrpail6bh3ne8i77m517chh1viquda.apps.googleusercontent.com',
+    scope:'https://www.googleapis.com/auth/spreadsheets',
+    callback:r=>{if(r&&r.access_token)done(r);
+     else if(typeof toast==='function')toast('Google permission kittiyilla — veendum try cheyyu')},
+    error_callback:e=>{if(e&&e.type==='popup_closed'){if(typeof toast==='function')toast('Google permission close aayi — veendum tap cheyyu')}else fallback()}});
+   client.requestAccessToken({prompt:'consent'});
+  }catch(e){fallback()}};
+ if(window.google&&google.accounts&&google.accounts.oauth2)start();
+ else{const sc=document.createElement('script');sc.src='https://accounts.google.com/gsi/client';
+  sc.onload=start;sc.onerror=fallback;document.head.appendChild(sc)}};
 async function sheetsApi(path,opts={}){
- const tok=session&&session.provider_token;
+ const tok=syncToken();
  if(!tok)throw new Error('Google Sheet connect cheyyanam (Settings → Connect Google Sheet)');
  const r=await fetch('https://sheets.googleapis.com/v4/spreadsheets/'+path,
   {...opts,headers:{Authorization:'Bearer '+tok,'Content-Type':'application/json',...(opts.headers||{})}});
  const txt=await r.text();let body=null;try{body=txt?JSON.parse(txt):null}catch{body=txt}
  if(!r.ok){const e=new Error(body?.error?.message||('Sheets error '+r.status));
-  if(r.status===401||r.status===403)e.message='Google Sheets access expired / permission illa — Reconnect Google tap cheyyu';
+  if(r.status===401||r.status===403){try{localStorage.removeItem(SYNC_TOKEN_KEY)}catch{}e.message='Google Sheets access expired / permission illa — Reconnect Google tap cheyyu'}
   throw e}
  return body}
 const qTab=t=>"'"+String(t).replace(/'/g,"''")+"'";
@@ -233,6 +258,9 @@ window.syncNow=async manual=>{
  }catch(e){say('Sync failed: '+e.message);if(manual)toast(e.message)}
  finally{_syncing=false}};
 /* auto sync: on open (after boot data load) + every 5 min while open */
-setInterval(()=>{const c=syncCfg();if(c.auto&&!guestMode&&isAdmin()&&session?.provider_token)syncNow(false)},5*60*1000);
+setInterval(()=>{const c=syncCfg();if(c.auto&&!guestMode&&isAdmin()&&syncToken())syncNow(false)},5*60*1000);
 setTimeout(()=>{const c=syncCfg();
- if((c.auto||c.pending)&&!guestMode&&typeof isAdmin==='function'&&isAdmin()&&session?.provider_token)syncNow(false)},6000);
+ if(c.pending&&syncToken()){c.pending=false;c.lastStatus='Connected ✓ Sync cheyyunnu…';syncSave(c);
+  if(typeof toast==='function')toast('Google Sheet connected ✓');
+  if(typeof switchTab==='function')switchTab('settings');syncNow(true);return}
+ if(c.auto&&!guestMode&&typeof isAdmin==='function'&&isAdmin()&&syncToken())syncNow(false)},6000);

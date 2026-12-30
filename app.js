@@ -49,7 +49,9 @@ async function api(path,opts={},base='/rest/v1'){
 }
 const rest=(p,o)=>api(p,o,'/rest/v1'),auth=(p,o)=>api(p,o,'/auth/v1');
 function saveSession(s){session=s;if(s)localStorage.setItem('worklyra_session',JSON.stringify(s));else localStorage.removeItem('worklyra_session')}
-(function(){try{const hp=new URLSearchParams(location.hash.slice(1));if(hp.get('access_token')){saveSession({access_token:hp.get('access_token'),refresh_token:hp.get('refresh_token'),expires_in:hp.get('expires_in'),token_type:hp.get('token_type')});history.replaceState(null,'',location.pathname)}else if(hp.get('error_description'))setTimeout(()=>toast(hp.get('error_description')),300)}catch{}})();
+(function(){try{const hp=new URLSearchParams(location.hash.slice(1));if(hp.get('access_token')){const exp=Number(hp.get('expires_in')||3600);saveSession({access_token:hp.get('access_token'),refresh_token:hp.get('refresh_token'),expires_in:exp,expires_at:Math.floor(Date.now()/1000)+exp,token_type:hp.get('token_type'),provider_token:hp.get('provider_token')||undefined,provider_refresh_token:hp.get('provider_refresh_token')||undefined});
+ if(hp.get('provider_token'))try{localStorage.setItem('worklyra_google_sheets_token',JSON.stringify({token:hp.get('provider_token'),exp:Date.now()+exp*1000}))}catch{}
+ history.replaceState(null,'',location.pathname+location.search)}else if(hp.get('error_description'))setTimeout(()=>toast(hp.get('error_description')),300)}catch{}})();
 async function refreshSession(){
  if(!session?.refresh_token)return false;
  try{const s=await auth('/token?grant_type=refresh_token',{method:'POST',body:JSON.stringify({refresh_token:session.refresh_token})});
@@ -213,7 +215,7 @@ if(_isNative()&&window.Capacitor.Plugins&&window.Capacitor.Plugins.App){
   const hash=String(u||'').split('#')[1];if(!hash)return;
   const hp=new URLSearchParams(hash);
   if(hp.get('access_token')){
-   saveSession({access_token:hp.get('access_token'),refresh_token:hp.get('refresh_token'),expires_in:hp.get('expires_in'),token_type:hp.get('token_type')});
+   saveSession({access_token:hp.get('access_token'),refresh_token:hp.get('refresh_token'),expires_in:hp.get('expires_in'),token_type:hp.get('token_type'),provider_token:hp.get('provider_token')||undefined});
    if(window.Capacitor.Plugins.Browser)window.Capacitor.Plugins.Browser.close().catch(()=>{});
    boot();
   }else if(hp.get('error_description'))toast(hp.get('error_description'));
@@ -232,7 +234,7 @@ async function redeemPasskey(shareId,passkey){
 $('#passkeyLogin').onclick=()=>redeemPasskey($('#passkeyCompany').value,$('#passkeyValue').value);
 $('#passkeyJoinForm').addEventListener('submit',async e=>{e.preventDefault();firstFlow={role:'Company Admin'};savePendingFlow(firstFlow);const f=new FormData(e.target);
  if(await redeemPasskey(String(f.get('shareId')||''),String(f.get('passkey')||'')))e.target.reset()});
-async function logout(){if(guestMode)return exitGuest();if(PREVIEW)return toast('Preview mode');try{await auth('/logout',{method:'POST'})}catch{}saveSession(null);setMode(null);clearPendingFlow();me=company=membership=null;openDesignation()}
+async function logout(){if(guestMode)return exitGuest();if(PREVIEW)return toast('Preview mode');try{await auth('/logout',{method:'POST'})}catch{}saveSession(null);try{localStorage.removeItem('worklyra_google_sheets_token')}catch{}setMode(null);clearPendingFlow();me=company=membership=null;openDesignation()}
 $('#setupLogout').onclick=logout;$('#refreshSetup').onclick=boot;
 $('#createCompanyForm').addEventListener('submit',async e=>{
  e.preventDefault();const f=new FormData(e.target),btn=e.target.querySelector('button[type=submit],button.primary,button');
