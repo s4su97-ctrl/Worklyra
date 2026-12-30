@@ -115,6 +115,11 @@ async function boot(){
   await loadMembership();
   if(!membership||membership.status!=='approved'){
    $('#setupUser').textContent=me.full_name+' · '+me.email+(me.employee_id?' · ID '+me.employee_id:'');
+   const _adm=me.job_role==='Company Admin';
+   $('#createCompanyForm').classList.toggle('hidden',!_adm);
+   $('#joinCompanyForm').classList.toggle('hidden',_adm);
+   if(_adm){$('#createCompanyForm').companyName.value=me.company_name||'';$('#createCompanyForm').siteName.value=me.site_name||''}
+   else{$('#joinCompanyForm').inviteCode.value=me.company_invite_code||'';const _sel=$('#joinCompanyForm').role;[..._sel.options].forEach(o=>{if(o.text===me.job_role)_sel.value=o.value})}
    $('#pendingBox').classList.toggle('hidden',!(membership&&membership.status==='pending'));
    show('setupView');return;
   }
@@ -370,7 +375,14 @@ const onbState={role:'Site Engineer',trade:'General',designation:'',experience:'
 const ONB_EXP=['Fresher','0-1 years','1-3 years','3-5 years','5-10 years','10+ years'];
 const ONB_LEVEL=['No knowledge','Basic','Good','Expert'];
 const onbOpts=()=>ENTRY_OPTIONS[normDept(onbState.trade)];
-function renderOnbChips(){
+function onbVisibility(){const r=onbState.role,admin=r==='Company Admin',lab=r==='Labour';
+ const show=(id,v)=>{const el=$(id);if(el)el.classList.toggle('hidden',!v)};
+ show('#onbDeptField',!admin);show('#onbDesigField',!admin);show('#onbDesigChipsField',!admin);
+ show('#onbIdPhoneField',!admin);show('#onbInviteField',!admin);
+ show('#onbExpField',!admin);show('#onbKnowField',!admin);
+ show('#onbSkillField',lab);show('#onbToolField',lab);show('#onbSafetyField',lab);show('#onbPrefField',lab);
+ const inv=$('#onboardingForm')?.inviteCode;if(inv)inv.required=!admin;}
+function renderOnbChips(){onbVisibility();
  const mk=(id,items,key)=>{const box=$(id);box.innerHTML='';items.forEach(x=>{const b=document.createElement('button');b.type='button';b.className='opt-chip'+(onbState[key]===x?' selected':'');b.textContent=x;b.onclick=()=>{onbState[key]=x;renderOnbChips()};box.append(b)})};
  mk('#onbRoleChips',ONB_ROLES,'role');const tb=$('#onbTradeChips');tb.innerHTML='';ONB_TRADES.forEach(x=>{const b=document.createElement('button');b.type='button';b.className='opt-chip'+(onbState.trade===x?' selected':'');b.textContent=x;b.onclick=()=>{onbState.trade=x;onbState.skills.clear();onbState.tools.clear();onbState.preferred='';onbState.designation='';const di=$('#onbDesignation');if(di)di.value='';renderOnbChips()};tb.append(b)});
  const dc=$('#onbDesigChips');if(dc){dc.innerHTML='';(DESIGNATIONS[normDept(onbState.trade)]||[]).forEach(x=>{const b=document.createElement('button');b.type='button';b.className='opt-chip'+(onbState.designation===x?' selected':'');b.textContent=x;b.onclick=()=>{onbState.designation=x;const inp=$('#onbDesignation');if(inp)inp.value=x;renderOnbChips()};dc.append(b)})}
@@ -405,6 +417,11 @@ $('#onboardingForm').addEventListener('submit',async e=>{
   skills:[...onbState.skills].filter(x=>x!=='Other').concat(onbState.skills.has('Other')&&$('#onbSkillCustom').value.trim()?[$('#onbSkillCustom').value.trim()]:[]),
   tools:[...onbState.tools].filter(x=>x!=='Other').concat(onbState.tools.has('Other')&&$('#onbToolCustom').value.trim()?[$('#onbToolCustom').value.trim()]:[])};
  if(!details.name)return toast('Name enter cheyyu');
+ const _admin=details.role==='Company Admin',_lab=details.role==='Labour';
+ if(_admin&&!details.company)return toast('Company name enter cheyyu');
+ if(!_admin&&!details.inviteCode)return toast('Invite code mandatory aanu');
+ if(_admin){details.trade=null;details.designation='Company Admin';details.employeeId='';details.phone='';details.inviteCode='';details.experience=null;details.knowledge=null;details.safety=null;details.preferred=null;details.skills=[];details.tools=[]}
+ else if(!_lab){details.safety=null;details.preferred=null;details.skills=[];details.tools=[]}
  if(PREVIEW){localStorage.setItem('worklyra_onboarding',JSON.stringify(details));
   Object.assign(me,{full_name:details.name,job_role:details.role,trade:details.trade,designation:details.designation,company_name:details.company,site_name:details.site,employee_id:details.employeeId,phone:details.phone,company_invite_code:details.inviteCode,experience_years:details.experience,work_knowledge:details.knowledge,skills:details.skills,tools_known:details.tools,safety_knowledge:details.safety,preferred_work:details.preferred,onboarding_completed:true});
   toast('Basic details saved');renderApp();show('appView');switchTab('settings');return}
@@ -647,5 +664,5 @@ $('#entryForm').addEventListener('submit',async e=>{e.preventDefault();const f=n
   for(const item of needs)await rest('/requirements',{method:'POST',body:JSON.stringify({company_id:company.id,site_id:f.get('site'),requested_by:me.id,entry_id:entry.id,item,qty:$('#needQty').value.trim(),note:`From ${entryState.trade} daily entry`,status:'pending'})});
   $('#entryDialog').close();toast('Entry submitted for admin approval');reload('log');
  }catch(err){toast(err.message)}});
-if('serviceWorker' in navigator&&location.protocol.startsWith('http')){let refreshing=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(refreshing||sessionStorage.getItem('worklyra_sw28'))return;refreshing=true;sessionStorage.setItem('worklyra_sw28','1');location.reload()});navigator.serviceWorker.register('sw.js?v=28',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{})}
+if('serviceWorker' in navigator&&location.protocol.startsWith('http')){let refreshing=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(refreshing||sessionStorage.getItem('worklyra_sw29'))return;refreshing=true;sessionStorage.setItem('worklyra_sw29','1');location.reload()});navigator.serviceWorker.register('sw.js?v=29',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{})}
 boot();
