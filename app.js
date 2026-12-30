@@ -161,7 +161,7 @@ const PAGE_ICON={attendance:'calendar-check',log:'clipboard-list',material:'pack
 const visiblePages=()=>PAGES;
 function setTrack(px=0){const i=PAGES.indexOf(currentPage);$('#slidesTrack').style.transform=`translateX(calc(${-i*100}% + ${px}px))`}
 function buildBottomNav(){if($('#bottomNav').children.length)return;
- $('#bottomNav').innerHTML=PAGES.map((p,i)=>(i===2?'<span class="nav-spacer" aria-hidden="true"></span>':'')+`<button type="button" class="bottom-nav-item" data-nav="${p}" aria-label="${PAGE_LABEL[p]}"><img class="ic" src="icons/${PAGE_ICON[p]}.svg" alt="" aria-hidden="true" loading="lazy"><span>${PAGE_LABEL[p]}</span></button>`).join('')}
+ $('#bottomNav').innerHTML=PAGES.map((p,i)=>`<button type="button" class="bottom-nav-item" data-nav="${p}" aria-label="${PAGE_LABEL[p]}"><img class="ic" src="icons/${PAGE_ICON[p]}.svg" alt="" aria-hidden="true" loading="lazy"><span>${PAGE_LABEL[p]}</span></button>`).join('')}
 function switchTab(name){if(!PAGES.includes(name))name=PAGES[0];currentPage=name;buildBottomNav();renderPage(name);const sl=$('#slides');if(sl){sl.scrollLeft=0;sl.scrollTop=0}
  $('#slidesTrack').style.transition='transform .32s cubic-bezier(.25,.8,.3,1)';setTrack();
  $$('#bottomNav .bottom-nav-item').forEach(b=>{const on=b.dataset.nav===name;b.classList.toggle('active',on);b.setAttribute('aria-current',on?'page':'false')});
@@ -242,7 +242,7 @@ function renderLog(){
   hist.push(`<button type="button" class="hist-day${ds===logDate?' active':''}${c?' has':''}" onclick="setLogDate('${ds}')" aria-label="${logDayLabel(ds)}"><span>${new Date(ds+'T00:00:00').getDate()}</span><i>${c||''}</i></button>`)}
  $('#tab-log').innerHTML=`<div class="page-head"><h3><img class="ic" src="icons/clipboard-list.svg" alt="">Log</h3>
  <span class="meta">${canEditLog()?'Admin · edit':isSuper()?'Team · view only':'My log only'}${pend?' · '+pend+' pending':''}</span>
- ${isAdmin()?`<div class="chip-grid">${['All',...DEPARTMENTS].map(d=>`<button type="button" class="opt-chip${deptFilter===d?' selected':''}" onclick="setDeptFilter('${d}')">${d}</button>`).join('')}</div>`:`<span class="pill">${myDept()} department</span>`}
+ ${isAdmin()?`<div class="chip-grid dept-grid">${['All',...DEPARTMENTS].map(d=>`<button type="button" class="opt-chip${deptFilter===d?' selected':''}" onclick="setDeptFilter('${d}')">${d}</button>`).join('')}</div>`:`<span class="pill">${myDept()} department</span>`}
  <span class="head-actions"><button class="small-btn" onclick="copyReport()">Report</button><button class="small-btn" onclick="window.print()">PDF</button></span></div>
  <div class="log-datebar"><button type="button" class="cal-nav" onclick="moveLogDay(-1)" aria-label="Previous day">‹</button>
  <label class="log-date"><span>${logDayLabel(logDate)}</span><input type="date" value="${logDate}" min="${minDate}" max="${today()}" onchange="setLogDate(this.value)" aria-label="Select log date"></label>
@@ -258,7 +258,7 @@ window.decideEntry=async(id,decision)=>{try{
 function renderMaterial(){const mats=visibleMaterials(),reqs=visibleRequirements();const low=mats.filter(m=>Number(m.balance)<=Number(m.low_threshold)).length;
  $('#tab-material').innerHTML=`<div class="page-head"><h3><img class="ic" src="icons/package.svg" alt="">Material</h3>
  <span class="meta">${low?low+' low stock':'Stock OK'}</span></div>
- ${isAdmin()?`<div class="chip-grid">${['All',...DEPARTMENTS].map(d=>`<button type="button" class="opt-chip${matDeptFilter===d?' selected':''}" onclick="setMatDeptFilter('${d}')">${d}</button>`).join('')}</div>`:`<span class="pill">${myDept()} department</span>`}
+ ${isAdmin()?`<div class="chip-grid dept-grid">${['All',...DEPARTMENTS].map(d=>`<button type="button" class="opt-chip${matDeptFilter===d?' selected':''}" onclick="setMatDeptFilter('${d}')">${d}</button>`).join('')}</div>`:`<span class="pill">${myDept()} department</span>`}
  <div class="card compact"><table><tr><th>Material</th><th>Balance</th><th></th></tr>
  ${mats.map(m=>`<tr><td><b>${esc(m.name)}</b></td><td><b>${m.balance}</b> ${esc(m.unit)}</td><td>${Number(m.balance)<=Number(m.low_threshold)?'<span class="pill low">Low</span>':'<span class="pill approved">OK</span>'}</td></tr>`).join('')||'<tr><td>No material</td></tr>'}</table></div>
  <div class="page-head sub"><h3><img class="ic" src="icons/clipboard-check.svg" alt="">Needs</h3><span class="meta">${reqs.filter(r=>r.status==='pending').length} pending</span></div>
