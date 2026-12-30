@@ -57,11 +57,11 @@ async function loadData(){
  const cid=company.id,q=`company_id=eq.${cid}`;
  const [sites,materials,entries,requirements,attendance,files,members]=await Promise.all([
   rest(`/sites?${q}&select=*&order=name`),rest(`/materials?${q}&select=*&order=name`),
-  rest(`/daily_entries?${q}&entry_date=gte.${new Date(Date.now()-35*864e5).toISOString().slice(0,10)}&select=*,entry_materials(*),entry_machines(*),profiles(full_name,employee_id),sites(name)&order=entry_date.desc,created_at.desc&limit=500`),
-  rest(`/requirements?${q}&select=*,profiles(full_name,employee_id),sites(name)&order=created_at.desc`),
-  rest(`/attendance?${q}&select=*,profiles(full_name,employee_id),sites(name)&order=att_date.desc&limit=500`),
+  rest(`/daily_entries?${q}&entry_date=gte.${new Date(Date.now()-35*864e5).toISOString().slice(0,10)}&select=*,entry_materials(*),entry_machines(*),profiles!daily_entries_worker_id_fkey(full_name,employee_id),sites(name)&order=entry_date.desc,created_at.desc&limit=500`),
+  rest(`/requirements?${q}&select=*,profiles!requirements_requested_by_fkey(full_name,employee_id),sites(name)&order=created_at.desc`),
+  rest(`/attendance?${q}&select=*,profiles!attendance_worker_id_fkey(full_name,employee_id),sites(name)&order=att_date.desc&limit=500`),
   rest(`/files?${q}&select=*,file_targets(*),sites(name)&order=created_at.desc`),
-  rest(`/memberships?${q}&select=*,profiles(full_name,email,employee_id,job_role,trade,experience_years,work_knowledge,skills,tools_known,safety_knowledge,preferred_work)&order=created_at.asc`).catch(()=>rest(`/memberships?${q}&select=*,profiles(full_name,email,employee_id)&order=created_at.asc`))]);
+  rest(`/memberships?${q}&select=*,profiles!memberships_user_id_fkey(full_name,email,employee_id,job_role,trade,experience_years,work_knowledge,skills,tools_known,safety_knowledge,preferred_work)&order=created_at.asc`).catch(()=>rest(`/memberships?${q}&select=*,profiles!memberships_user_id_fkey(full_name,email,employee_id)&order=created_at.asc`))]);
  data={sites,materials,entries,requirements,attendance,files,members};
 }
 const memberName=id=>data.members.find(m=>m.user_id===id)?.profiles?.full_name||'';
@@ -104,6 +104,7 @@ function loadDemo(){
    {id:'demo-f2',title:'Safety Instructions',category:'Safety',file_name:'Safety.pdf',size_bytes:320000,created_at:d(3),expires_at:d(-4),status:'erased',erase_reason:'all downloaded',sites:{name:'GMC Kasaragod'},file_targets:[{user_id:'demo-w2',downloaded_at:d(2)}]}]};
  currentPage='attendance';
 }
+let _bootRetried=false;
 async function boot(){
  if(PREVIEW){loadDemo();renderApp();show('appView');return}
  if(!SB||!ANON){$('#setupNotice').classList.remove('hidden');show('loginView');return}
@@ -124,17 +125,19 @@ async function boot(){
    show('setupView');return;
   }
   await loadData();renderApp();show('appView');
- }catch(e){if(await refreshSession())return boot();toast(e.message);show('loginView')}
+ }catch(e){if(!_bootRetried&&await refreshSession()){_bootRetried=true;return boot()}toast('Load failed: '+e.message);show(session?'setupView':'loginView')}
 }
 $('#googleLogin').onclick=()=>{location.href=SB+'/auth/v1/authorize?provider=google&redirect_to='+encodeURIComponent(location.origin+location.pathname)};
 async function logout(){if(PREVIEW)return toast('Preview mode aanu. Login setup naale.');try{await auth('/logout',{method:'POST'})}catch{}saveSession(null);me=company=membership=null;show('loginView')}
 $('#setupLogout').onclick=logout;$('#refreshSetup').onclick=boot;
 $('#createCompanyForm').addEventListener('submit',async e=>{
- e.preventDefault();const f=new FormData(e.target);
- try{await rest('/rpc/create_company',{method:'POST',body:JSON.stringify({p_name:f.get('companyName'),p_site_name:f.get('siteName')||null,p_employee_id:me.employee_id||null})});
+ e.preventDefault();const f=new FormData(e.target),btn=e.target.querySelector('button[type=submit],button.primary,button');
+ const label=btn?btn.textContent:'';if(btn){btn.disabled=true;btn.textContent='Creating…'}
+ try{await rest('/rpc/create_company',{method:'POST',body:JSON.stringify({p_name:String(f.get('companyName')||'').trim(),p_site_name:String(f.get('siteName')||'').trim()||null,p_employee_id:me.employee_id||null})});
   me.job_role='Company Admin';
   try{await rest(`/profiles?id=eq.${me.id}`,{method:'PATCH',body:JSON.stringify({job_role:'Company Admin'})})}catch{}
-  toast('Company created · you are Company Admin');boot()}catch(err){toast(err.message)}
+  toast('Company created · you are Company Admin');_bootRetried=false;await boot()}catch(err){toast('Company create failed: '+err.message)}
+ finally{if(btn){btn.disabled=false;btn.textContent=label}}
 });
 $('#joinCompanyForm').addEventListener('submit',async e=>{
  e.preventDefault();const f=new FormData(e.target);
