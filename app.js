@@ -48,7 +48,7 @@ async function api(path,opts={},base='/rest/v1'){
 }
 const rest=(p,o)=>api(p,o,'/rest/v1'),auth=(p,o)=>api(p,o,'/auth/v1');
 function saveSession(s){session=s;if(s)localStorage.setItem('worklyra_session',JSON.stringify(s));else localStorage.removeItem('worklyra_session')}
-(function(){try{const hp=new URLSearchParams(location.hash.slice(1));if(hp.get('access_token')){saveSession({access_token:hp.get('access_token'),refresh_token:hp.get('refresh_token'),expires_in:hp.get('expires_in'),token_type:hp.get('token_type'),provider_token:hp.get('provider_token')||undefined,provider_refresh_token:hp.get('provider_refresh_token')||undefined});history.replaceState(null,'',location.pathname)}else if(hp.get('error_description'))setTimeout(()=>toast(hp.get('error_description')),300)}catch{}})();
+(function(){try{const hp=new URLSearchParams(location.hash.slice(1));if(hp.get('access_token')){saveSession({access_token:hp.get('access_token'),refresh_token:hp.get('refresh_token'),expires_in:hp.get('expires_in'),token_type:hp.get('token_type')});history.replaceState(null,'',location.pathname)}else if(hp.get('error_description'))setTimeout(()=>toast(hp.get('error_description')),300)}catch{}})();
 async function refreshSession(){
  if(!session?.refresh_token)return false;
  try{const s=await auth('/token?grant_type=refresh_token',{method:'POST',body:JSON.stringify({refresh_token:session.refresh_token})});
@@ -178,7 +178,8 @@ async function boot(){
   await ensureProfile();
   await loadMembership();
   const _pend=pendingFlow();
-  if(_pend&&_pend.role&&_pend.role!=='Company Admin'&&(!membership||membership.status!=='approved')){openAccess(_pend);return}
+  if(membership&&membership.status==='approved'){clearPendingFlow();await loadData();renderApp();show('appView');return}
+  if(_pend&&_pend.role&&_pend.role!=='Company Admin'){openAccess(_pend);return}
   if(!me.onboarding_completed){openOnboarding();return}
   if(!membership||membership.status!=='approved'){
    $('#setupUser').textContent=me.full_name+' · '+me.email+(me.employee_id?' · ID '+me.employee_id:'');
@@ -194,7 +195,7 @@ async function boot(){
  }catch(e){if(!_bootRetried&&await refreshSession()){_bootRetried=true;return boot()}
   toast('Load failed: '+e.message);
   /* Session kept (network etc.): stay on a retry screen, not designation. */
-  if(session)show('setupView');else if(getMode()==='cloud')openAccess({role:'Company Admin'});else openDesignation()}
+  if(session||getMode()==='cloud')openAccess({role:'Company Admin'});else openDesignation()}
 }
 const _isNative=()=>!!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform());
 $('#googleLogin').onclick=async()=>{
@@ -211,7 +212,7 @@ if(_isNative()&&window.Capacitor.Plugins&&window.Capacitor.Plugins.App){
   const hash=String(u||'').split('#')[1];if(!hash)return;
   const hp=new URLSearchParams(hash);
   if(hp.get('access_token')){
-   saveSession({access_token:hp.get('access_token'),refresh_token:hp.get('refresh_token'),expires_in:hp.get('expires_in'),token_type:hp.get('token_type'),provider_token:hp.get('provider_token')||undefined});
+   saveSession({access_token:hp.get('access_token'),refresh_token:hp.get('refresh_token'),expires_in:hp.get('expires_in'),token_type:hp.get('token_type')});
    if(window.Capacitor.Plugins.Browser)window.Capacitor.Plugins.Browser.close().catch(()=>{});
    boot();
   }else if(hp.get('error_description'))toast(hp.get('error_description'));
@@ -235,7 +236,7 @@ $('#setupLogout').onclick=logout;$('#refreshSetup').onclick=boot;
 $('#createCompanyForm').addEventListener('submit',async e=>{
  e.preventDefault();const f=new FormData(e.target),btn=e.target.querySelector('button[type=submit],button.primary,button');
  const label=btn?btn.textContent:'';if(btn){btn.disabled=true;btn.textContent='Creating…'}
- try{await rest('/rpc/create_company',{method:'POST',body:JSON.stringify({p_name:String(f.get('companyName')||'').trim(),p_site_name:String(f.get('siteName')||'').trim()||null,p_employee_id:me.employee_id||null})});
+ try{if(membership&&membership.status==='approved'){toast('Company already exists · opening app');await boot();return}await rest('/rpc/create_company',{method:'POST',body:JSON.stringify({p_name:String(f.get('companyName')||'').trim(),p_site_name:String(f.get('siteName')||'').trim()||null,p_employee_id:me.employee_id||null})});
   me.job_role='Company Admin';
   try{await rest(`/profiles?id=eq.${me.id}`,{method:'PATCH',body:JSON.stringify({job_role:'Company Admin'})})}catch{}
   toast('Company created · you are Company Admin');_bootRetried=false;await boot()}catch(err){toast('Company create failed: '+err.message)}
@@ -361,6 +362,294 @@ window.deleteEntry=async id=>{
   await api('/stock-entry',{method:'POST',body:JSON.stringify({action:'delete',entry_id:id})},'/functions/v1');
   toast('Deleted · stock returned');reload('log');if(window.syncSoon)syncSoon();
  }catch(err){toast(/delete_entry|function/i.test(err.message)?err.message:err.message)}};
+/* Workers who worked on a date (present/half only — absent never shown in Log).
+   Sources: attendance records + imported worker names encoded in entry remarks
+   + guest workerDays. Self/Admin excluded from worker count. */
+function parseWorkerNames(remarks){
+ const m=String(remarks||'').match(/\[workers\]([\s\S]*?)\[\/workers\]/);if(!m)return[];
+ return m[1].split(';').map(x=>x.trim()).filter(Boolean).map(x=>{
+  const[name,id,mark]=x.split('|');return{name:(name||'').trim(),id:(id||'').trim(),mark:(mark||'present').trim()}})
+  .filter(w=>w.name&&w.mark!=='absent')}
+const stripWorkerNames=r=>String(r||'').replace(/\[workers\][\s\S]*?\[\/workers\]\s*·?\s*/,'').trim();
+function workersOn(ds){
+ const map=new Map();
+ const add=(name,id,mark)=>{if(!name||mark==='absent')return;
+  if(id&&me.employee_id&&String(id)===String(me.employee_id))return;
+  if(!id&&name.toLowerCase()===String(me.full_name||'').toLowerCase())return;
+  const k=(id||name).toLowerCase();if(!map.has(k))map.set(k,{name,id:id||'',mark:mark||'present'})};
+ for(const a of data.attendance||[])if(a.att_date===ds&&a.worker_id!==me.id)
+  add(a.profiles?.full_name||memberName(a.worker_id),a.profiles?.employee_id||memberEmp(a.worker_id),a.mark);
+ for(const e of data.entries||[])if(e.entry_date===ds)
+  for(const w of parseWorkerNames(e.remarks))add(w.name,w.id,w.mark);
+ for(const w of(data.workerDays?.[ds]||[]))add(w.name,w.id,w.mark);
+ return[...map.values()]}
+const workerCount=ds=>workersOn(ds).filter(w=>!/supervisor/i.test(w.name)).length;
+window.moveLogMonth=n=>{const d=new Date(logDate+'T00:00:00');d.setMonth(d.getMonth()+n,1);
+ const ds=fmtDate(d.getFullYear(),d.getMonth(),1);if(ds<=today()){logDate=ds===fmtDate(new Date().getFullYear(),new Date().getMonth(),1)?today():ds;renderLog()}};
+function renderLog(){
+ if(!canViewLog()){$('#tab-log').innerHTML=`<div class="page-head"><h3><img class="ic" src="icons/clipboard-list.svg" alt="">Log</h3></div>
+  <div class="card compact"><h3><img class="ic" src="icons/lock.svg" alt="">No log permission</h3>
+  <p class="meta">Team log is for Supervisor and above. Labour users see only their own log.</p></div>`;return}
+ const visible=visibleEntries();
+ const rows=visible.filter(e=>e.entry_date===logDate);
+ const pend=visible.filter(e=>e.approval==='pending').length;
+ const manpower=rows.reduce((a,e)=>a+Number(e.manpower||0),0);
+ const minDate=addDays(today(),-370);
+ const _ld=new Date(logDate+'T00:00:00'),_dim=new Date(_ld.getFullYear(),_ld.getMonth()+1,0).getDate();
+ const hist=[];for(let d=1;d<=_dim;d++){const ds=fmtDate(_ld.getFullYear(),_ld.getMonth(),d);
+  const c=isSuper()?workerCount(ds):visible.filter(e=>e.entry_date===ds).length;
+  hist.push(`<button type="button" class="hist-day${ds===logDate?' active':''}${c?' has':''}" ${ds>today()?'disabled':''} onclick="setLogDate('${ds}')" aria-label="${logDayLabel(ds)}"><span>${d}</span><i>${c||''}</i></button>`)}
+ const dayWorkers=isSuper()?workersOn(logDate):[];
+ const ownAtt=data.attendance.find(a=>a.worker_id===me.id&&a.att_date===logDate);
+ $('#tab-log').innerHTML=`<div class="page-head"><h3><img class="ic" src="icons/clipboard-list.svg" alt="">Log</h3>
+ <span class="meta">${canEditLog()?'Admin · edit':isSuper()?'Team · view only':'My log only'}${pend?' · '+pend+' pending':''}</span>
+ ${isAdmin()?`<div class="chip-grid dept-grid">${['All',...DEPARTMENTS].map(d=>`<button type="button" class="opt-chip${deptFilter===d?' selected':''}" onclick="setDeptFilter('${d}')">${d}</button>`).join('')}</div>`:`<span class="pill">${myDept()} department</span>`}
+ <span class="head-actions"><button class="small-btn" onclick="copyReport()">Report</button><button class="small-btn" onclick="window.print()">PDF</button></span></div>
+ <div class="log-datebar"><button type="button" class="cal-nav" onclick="moveLogDay(-1)" aria-label="Previous day">‹</button>
+ <label class="log-date"><span>${logDayLabel(logDate)}</span><input type="date" value="${logDate}" min="${minDate}" max="${today()}" onchange="setLogDate(this.value)" aria-label="Select log date"></label>
+ <button type="button" class="cal-nav" onclick="moveLogDay(1)" aria-label="Next day" ${logDate>=today()?'disabled':''}>›</button></div>
+ <div class="log-monthbar"><button type="button" class="cal-nav" onclick="moveLogMonth(-1)" aria-label="Previous month">‹</button><b>${_ld.toLocaleDateString('en-IN',{month:'long',year:'numeric'})}</b><button type="button" class="cal-nav" onclick="moveLogMonth(1)" aria-label="Next month" ${_ld.getFullYear()===new Date().getFullYear()&&_ld.getMonth()>=new Date().getMonth()?'disabled':''}>›</button></div>
+ <div class="hist-strip" aria-label="Dates 1 to ${_dim}">${hist.join('')}</div>
+ <div class="log-summary"><span><b>${rows.length}</b> entries</span>${isSuper()?`<span><b>${dayWorkers.filter(w=>!/supervisor/i.test(w.name)).length||manpower}</b> workers worked</span>`:`<span><b>${ownAtt?ownAtt.mark:'—'}</b> my attendance</span>`}<span><b>${rows.filter(e=>e.approval==='approved').length}</b> approved</span><span><b>${rows.filter(e=>e.approval==='pending').length}</b> pending</span></div>
+ ${isSuper()&&dayWorkers.length?`<div class="card compact"><h3>Workers worked · ${logDayLabel(logDate)}</h3>${dayWorkers.map(w=>`<p class="line"><b>${esc(w.name)}</b>${w.id?' · ID '+esc(w.id):''}${w.mark==='half'?' · half day':''}</p>`).join('')}</div>`:''}
+ ${rows.length?rows.map(entryCard).join(''):'<div class="card muted">No log for this date. Select another date.</div>'}`;
+ requestAnimationFrame(()=>$('.hist-day.active')?.scrollIntoView({inline:'center',block:'nearest'}))}
+window.decideEntry=async(id,decision)=>{try{
+ if(decision==='approved')await rest('/rpc/approve_entry',{method:'POST',body:JSON.stringify({p_entry:id})});
+ else await rest(`/daily_entries?id=eq.${id}`,{method:'PATCH',body:JSON.stringify({approval:'rejected'})});
+ toast(decision==='approved'?'Approved · stock deducted':'Rejected');reload('log')}catch(e){toast(e.message)}};
+function renderMaterial(){if(guestMode){const gm=guestStore().materials||[];
+ $('#tab-material').innerHTML=`<div class="page-head"><h3><img class="ic" src="icons/package.svg" alt="">Material</h3><span class="meta">${gm.length} items · this phone</span></div>`+
+ (gm.length?`<div class="card compact"><table><tr><th>Item</th><th>Balance</th></tr>${gm.map(m=>`<tr><td><b>${esc(m.name)}</b><br><span class="meta">${esc(m.raw||'')}</span></td><td><b>${m.balance} ${esc(m.unit)}</b></td></tr>`).join('')}</table></div>`
+ :`<div class="card muted">Stock illa. Settings → Import sheet vechu stock tab import cheyyam.</div>`);return}const mats=visibleMaterials(),reqs=visibleRequirements();const low=mats.filter(m=>Number(m.balance)<=Number(m.low_threshold)).length;
+ $('#tab-material').innerHTML=`<div class="page-head"><h3><img class="ic" src="icons/package.svg" alt="">Material</h3>
+ <span class="meta">${low?low+' low stock':'Stock OK'}</span></div>
+ ${isAdmin()?`<div class="chip-grid dept-grid">${['All',...DEPARTMENTS].map(d=>`<button type="button" class="opt-chip${matDeptFilter===d?' selected':''}" onclick="setMatDeptFilter('${d}')">${d}</button>`).join('')}</div>`:`<span class="pill">${myDept()} department</span>`}
+ <div class="card compact"><table><tr><th>Material</th><th>Balance</th><th></th></tr>
+ ${mats.map(m=>`<tr><td><b>${esc(m.name)}</b></td><td><b>${m.balance}</b> ${esc(m.unit)}</td><td>${Number(m.balance)<=Number(m.low_threshold)?'<span class="pill low">Low</span>':'<span class="pill approved">OK</span>'}</td></tr>`).join('')||'<tr><td>No material</td></tr>'}</table></div>
+ <div class="page-head sub"><h3><img class="ic" src="icons/clipboard-check.svg" alt="">Needs</h3><span class="meta">${reqs.filter(r=>r.status==='pending').length} pending</span></div>
+ ${reqs.map(r=>`<div class="card compact"><div class="row between"><b>${esc(r.item)} · ${esc(r.qty||'')}</b><span class="pill ${r.status}">${r.status}</span></div>
+ <p class="meta">${esc(r.profiles?.full_name||'')} · ${esc(r.sites?.name||'')}${r.note?' · '+esc(r.note):''}</p>
+ ${isAdmin()&&r.status==='pending'?`<div class="row"><button class="primary small-btn" onclick="decideReq('${r.id}','approved')">Approve</button><button class="danger small-btn" onclick="decideReq('${r.id}','rejected')">Reject</button></div>`:''}</div>`).join('')||'<div class="card muted">No needs</div>'}`}
+window.decideReq=async(id,status)=>{try{await rest(`/requirements?id=eq.${id}`,{method:'PATCH',body:JSON.stringify({status})});reload('material')}catch(e){toast(e.message)}};
+/* Files temporary distribution */
+function fileRow(f){const targets=f.file_targets||[],done=targets.filter(t=>t.downloaded_at),pending=targets.filter(t=>!t.downloaded_at);
+ const mine=targets.find(t=>t.user_id===me.id),erased=f.status==='erased';
+ const nm=t=>`${esc(memberName(t.user_id))}${memberEmp(t.user_id)?' (ID '+esc(memberEmp(t.user_id))+')':''}`;
+ let action=mine?.downloaded_at?'<button disabled>Downloaded ✓</button>'
+  :erased?'<span class="pill rejected">Erased</span>'
+  :mine?`<button class="primary small-btn" onclick="downloadFile('${f.id}')">Download</button>`:'';
+ return `<div class="card compact"><div class="row between"><h3>${esc(f.title)}</h3>
+ <span class="pill ${erased?'approved':'pending'}">${erased?'Erased':'Waiting'}</span></div>
+ <p class="meta">${esc(f.category)} · ${f.size_bytes?Math.round(f.size_bytes/1024)+' KB':''}${erased?' · erased':` · expires ${esc(f.expires_at?.slice(0,10)||'')}`} · <b>${done.length}/${targets.length} downloaded</b></p>
+ ${isAdmin()&&pending.length?`<p class="meta"><b>Pending:</b> ${pending.map(nm).join(', ')}</p>`:''}
+ <div class="row wrap">${action}${isAdmin()&&!erased?`<button class="danger small-btn" onclick="eraseFile('${f.id}')">Erase</button>`:''}</div></div>`}
+function renderFiles(){if(guestMode){$('#tab-files').innerHTML=`<div class="page-head"><h3><img class="ic" src="icons/folder-open.svg" alt="">Files</h3></div><div class="card muted">Files are for company team mode. Guest mode has own attendance &amp; work log only.</div>`;return}const approved=data.members.filter(m=>m.status==='approved'&&m.user_id!==me.id);
+ $('#tab-files').innerHTML=`<div class="page-head"><h3><img class="ic" src="icons/folder-open.svg" alt="">Files</h3><span class="meta">${data.files.filter(f=>f.status!=='erased').length} active</span></div>
+ ${isAdmin()?`<details class="card compact upload-box"><summary><img class="ic" src="icons/upload.svg" alt="">Upload file</summary><div class="grid2">
+  <label>Title<input id="fileTitle" placeholder="Drawing name"></label>
+  <label>Site<select id="fileSite"><option value="">All</option>${data.sites.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select></label>
+  <label>Category<select id="fileCat">${['Drawing','BOQ','Safety','Photo','Document'].map(c=>`<option>${c}</option>`).join('')}</select></label>
+  <label>File<input id="fileInput" type="file" accept=".pdf,image/*,.doc,.docx,.xls,.xlsx,.dwg"></label>
+  <label>Expiry<select id="fileExpiry"><option value="3">3 days</option><option value="7" selected>7 days</option><option value="14">14 days</option><option value="30">30 days</option></select></label></div>
+  <p class="meta"><b>Send to</b></p><div class="chips">${approved.map(m=>`<label class="chip"><input type="checkbox" class="file-target" value="${m.user_id}" checked> ${esc(m.profiles.full_name)}${memberEmp(m.user_id)?' · ID '+esc(memberEmp(m.user_id)):''} · ${esc(memberRoleLabel(m))}</label>`).join('')||'No members'}</div>
+  <button class="primary" onclick="uploadFile()" style="margin-top:10px">Send</button></details>`:''}
+ ${data.files.map(fileRow).join('')||'<div class="card muted">No files</div>'}`}
+window.uploadFile=async()=>{if(PREVIEW)return toast('Preview mode — upload is not saved');const file=$('#fileInput').files[0];if(!file)return toast('Choose a file first');
+ const targets=$$('.file-target:checked').map(x=>x.value);if(!targets.length)return toast('Select target users');
+ try{const fileId=crypto.randomUUID(),path=`${company.id}/${fileId}-${file.name.replace(/[^\w.\-]+/g,'_')}`;
+  const up=await fetch(`${SB}/storage/v1/object/site-files/${path}`,{method:'POST',headers:{apikey:ANON,Authorization:'Bearer '+session.access_token,'Content-Type':file.type||'application/octet-stream','x-upsert':'false'},body:file});
+  if(!up.ok)throw new Error('Upload failed: '+(await up.text()).slice(0,160));
+  const exp=new Date(Date.now()+Number($('#fileExpiry').value)*864e5).toISOString();
+  const rows=await rest('/files',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify({id:fileId,company_id:company.id,site_id:$('#fileSite').value||null,title:$('#fileTitle').value.trim()||file.name,category:$('#fileCat').value,file_name:file.name,storage_path:path,size_bytes:file.size,uploaded_by:me.id,expires_at:exp})});
+  await rest('/file_targets',{method:'POST',body:JSON.stringify(targets.map(uid=>({file_id:rows[0].id,company_id:company.id,user_id:uid})))});
+  toast('Sent');reload('files');
+ }catch(e){toast(e.message)}};
+async function fileAction(id,action){const r=await api('/file-download',{method:'POST',body:JSON.stringify({file_id:id,action})},'/functions/v1');return r}
+window.downloadFile=async id=>{if(PREVIEW)return toast('Preview mode — sample file');try{
+ const r=await fetch(SB+'/functions/v1/file-download',{method:'POST',headers:{apikey:ANON,Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({file_id:id,action:'download'})});
+ if(!r.ok){const b=await r.json().catch(()=>({}));throw new Error(b.error||'Download failed')}
+ const blob=await r.blob(),f=data.files.find(x=>x.id===id),a=document.createElement('a');
+ a.href=URL.createObjectURL(blob);a.download=f?.file_name||'file';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+ toast('Downloaded ✓');
+ setTimeout(()=>reload('files'),800)}catch(e){toast(e.message)}};
+window.eraseFile=async id=>{try{await fileAction(id,'erase');toast('Erased');reload('files')}catch(e){toast(e.message)}};
+/* Reports + backup */
+function reportText(){const ap=visibleEntries().filter(e=>e.approval==='approved');
+ return `WORKLYRA REPORT — ${company.name}\nDate: ${today()}\n\nWork done (approved ${ap.length})\n${ap.map(e=>`- ${e.sites?.name||''} · ${e.block||''} · ${e.area||''}: ${e.work_done}`).join('\n')||'- None'}\n\nLow stock\n${data.materials.filter(m=>Number(m.balance)<=Number(m.low_threshold)).map(m=>`- ${m.name}: ${m.balance} ${m.unit}`).join('\n')||'- None'}\n\nPending: ${visibleEntries().filter(e=>e.approval==='pending').length} entries, ${data.requirements.filter(r=>r.status==='pending').length} requirements, ${data.attendance.filter(a=>a.status==='pending').length} attendance`}
+window.copyReport=async()=>{try{await navigator.clipboard.writeText(reportText());toast('Report copied')}catch{toast('Copy not available')}};
+window.downloadBackup=()=>{const blob=new Blob([JSON.stringify({exported_at:new Date().toISOString(),company,...data},null,2)],{type:'application/json'});
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`worklyra-backup-${today()}.json`;a.click();toast('Backup downloaded')};
+/* Admin */
+function adminHtml(){if(!isAdmin())return '';
+ return `<div class="card"><h3><img class="ic" src="icons/shield-check.svg" alt="">Admin</h3>
+ <p class="meta">Company: <b>${esc(company.name)}</b> · Invite code: <b>${esc(company.invite_code||'')}</b></p>
+ <h4>Team passkeys</h4><p class="meta">Share ID: <b>${esc(company.invite_code||'')}</b>. Create a separate passkey for each designation and share only with that role. Stored hashed on the server, never shown again.</p>
+ <div class="row wrap"><select id="passkeyRole" style="width:auto;margin:0">${['Company Admin','PM','Engineer','Site Engineer','Supervisor','Labour'].map(r=>`<option>${r}</option>`).join('')}</select><button class="primary small-btn" onclick="createPasskey()">Create / regenerate</button><span class="meta" id="passkeyStatus"></span></div>
+ <p class="meta" id="passkeyOnce"></p>
+ <h4>Requests</h4>${data.members.filter(m=>m.status==='pending').map(m=>`<div class="card" style="box-shadow:none"><b>${esc(m.profiles.full_name)}</b>
+  <p class="meta">${esc(m.profiles.email)}${memberEmp(m.user_id)?' · ID '+esc(memberEmp(m.user_id)):''}</p>
+  <div class="row wrap"><select id="role-${m.id}" style="width:auto;margin:0">${[['admin','Company Admin'],['supervisor','PM'],['supervisor','Engineer'],['supervisor','Site Engineer'],['supervisor','Supervisor'],['worker','Labour'],['viewer','Viewer']].map(([r,label])=>`<option value="${r}|${label}" ${(m.job_role||m.profiles.job_role)===label||(!(m.job_role||m.profiles.job_role)&&r===m.role&&label===roleLabel(r))?'selected':''}>${label}</option>`).join('')}</select>
+  <button class="primary" onclick="approveMember('${m.id}')">Approve</button><button class="danger" onclick="rejectMember('${m.id}')">Reject</button></div></div>`).join('')||'<p class="muted">No requests</p>'}
+ <h4>Attendance approvals</h4>${data.attendance.filter(a=>a.status==='pending').map(a=>`<p class="line"><b>${esc(memberName(a.worker_id))}</b>${idBadge(a.worker_id)} · ${a.mark} · ${a.att_date}${a.area?' · '+esc(a.area):''} <button class="primary small-btn" onclick="decideAttendance('${a.id}','approved')">Approve</button> <button class="danger small-btn" onclick="decideAttendance('${a.id}','rejected')">Reject</button></p>`).join('')||'<p class="muted">No pending attendance</p>'}
+ <h4>Members</h4><table><tr><th>Name</th><th>ID</th><th>Email</th><th>Role</th></tr>
+ ${data.members.filter(m=>m.status==='approved').map(m=>`<tr><td><b>${esc(m.profiles.full_name)}</b></td><td><b>${esc(memberEmp(m.user_id)||'—')}</b></td><td>${esc(m.profiles.email)}</td><td><span class="pill">${esc(memberRoleLabel(m))}</span></td></tr>`).join('')}</table></div>
+ <div class="card"><h3>Sites</h3>${data.sites.map(s=>`<p><b>${esc(s.name)}</b> <span class="meta">${esc(s.location||'')}</span></p>`).join('')||'<p class="muted">No sites</p>'}
+ <div class="grid2"><label>New site<input id="newSite" placeholder="Site name"></label><label>Location<input id="newSiteLoc" placeholder="Place"></label></div>
+ <button class="primary" onclick="addSite()">Add site</button></div>
+ <div class="card"><h3>Materials</h3><div class="grid2">
+ <label>Material<input id="newMat" placeholder="Tube Light 20W"></label><label>Unit<input id="newMatUnit" value="Nos"></label>
+ <label>Opening balance<input id="newMatBal" type="number" value="0"></label><label>Low below<input id="newMatLow" type="number" value="10"></label></div>
+ <button class="primary" onclick="addMaterial()">Add material</button></div>`}
+window.approveMember=async id=>{const [perm,jobRole]=$('#role-'+id).value.split('|');const body={status:'approved',role:perm,approved_by:me.id,approved_at:new Date().toISOString()};
+ try{await rest(`/memberships?id=eq.${id}`,{method:'PATCH',body:JSON.stringify({...body,job_role:jobRole})})}
+ catch{await rest(`/memberships?id=eq.${id}`,{method:'PATCH',body:JSON.stringify(body)})}
+ toast('Member approved · '+jobRole);reload('settings')};
+window.rejectMember=async id=>{try{await rest(`/memberships?id=eq.${id}`,{method:'PATCH',body:JSON.stringify({status:'rejected'})});reload('settings')}catch(e){toast(e.message)}};
+window.addSite=async()=>{if(!$('#newSite').value.trim())return toast('Enter site name');try{await rest('/sites',{method:'POST',body:JSON.stringify({company_id:company.id,name:$('#newSite').value.trim(),location:$('#newSiteLoc').value.trim()})});toast('Site added');reload('settings')}catch(e){toast(e.message)}};
+window.addMaterial=async()=>{if(!$('#newMat').value.trim())return toast('Enter material name');try{await rest('/materials',{method:'POST',body:JSON.stringify({company_id:company.id,name:$('#newMat').value.trim(),unit:$('#newMatUnit').value||'Nos',balance:Number($('#newMatBal').value||0),low_threshold:Number($('#newMatLow').value||0)})});toast('Material added');reload('material')}catch(e){toast(e.message)}};
+
+window.createPasskey=async()=>{const role=$('#passkeyRole')?.value||'Company Admin';if(!confirm('Create a new '+role+' passkey? Old '+role+' passkey will stop working.'))return;
+ try{const r=await api('/admin-passkey',{method:'POST',body:JSON.stringify({action:'set',company_id:company.id,role})},'/functions/v1');
+  const el=$('#passkeyOnce');if(el)el.innerHTML=esc(role)+' passkey (copy now, shown once): <b>'+esc(r.passkey)+'</b> · Share ID: <b>'+esc(company.invite_code||'')+'</b>';
+  toast(role+' passkey created');
+ }catch(e){toast(e.message)}};
+
+/* Member assessment: Supervisor+ view team profiles to assign work; Labour own only */
+function assessmentHtml(){
+ const list=isSuper()?data.members.filter(m=>m.status==='approved'):data.members.filter(m=>m.user_id===me.id);
+ if(!list.length)return '';
+ return `<div class="card compact"><h3><img class="ic" src="icons/clipboard-check.svg" alt="">Member assessment</h3>
+ <p class="meta">${isSuper()?'Assign work by skill / experience':'Your profile'}</p>
+ ${list.map(m=>{const p=m.profiles||{};return `<details class="assess-item"><summary><b>${esc(p.full_name||'Member')}</b> <span class="pill">${esc(memberRoleLabel(m))}</span> <span class="meta">${esc(p.trade||'')} · ${esc(p.experience_years||'')}</span></summary>
+ <p class="line"><span class="pill">ID ${esc(memberEmp(m.user_id)||'—')}</span> <span class="pill">${esc(p.work_knowledge||'Knowledge —')}</span> <span class="pill">Safety ${esc(p.safety_knowledge||'—')}</span></p>
+ <p class="meta">Skills: ${esc((p.skills||[]).join(', ')||'—')}<br>Tools: ${esc((p.tools_known||[]).join(', ')||'—')}<br>Preferred: ${esc(p.preferred_work||'—')}</p></details>`}).join('')}</div>`;
+}
+/* Settings */
+const IOS_INSTALL_HTML=`<div class="card compact ios-install-card"><h3>Add to Home Screen</h3><div class="ios-install"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAIAAACyr5FlAAAE90lEQVR4nO3dO06bXRSF4U2UCkXCNUPAHT2eC3NgGMwhc2EAdEyBmgKlTuEIOdjL/i7nsvc+71P8Sn5FxpJf1rE/c7m6uXsw4JQfve8A/CIOSMQBiTggEQck4oBEHJCIAxJxQCIOSMQBiTggEQck4oBEHJCIAxJxQCIOSMQBiTggEQck4oBEHJCIAxJxQCIOSMQBiTggEQck4oBEHJCIAxJxQPrZ+w5gqven18O/3j7f1/6IV/zYJ/++ZXGoaiLE4dqZLA5VSoTnHH5NLGPWv5yFOCARh1Nzx6DGeBAHJOLwaNkMFB8P4oBEHJCIAxJxQCIOj5Zd8Sx+nZQ4+qh0TbOsnnF8vL10/OjdvT+9FnxHrcbbK63fsh88iL3DJr7+3OAt+LlavCt7PojNdlf7DngzfTD6vitbJY5Z8zBaHAse715fz1HsWOG8KGsfxP6x3/838FeCLY5jqOVY/CKlyzOSYq9WFj/GTI5bXOcIoNcLGeJoJ8SFr0Mu4uBkOaPj9Y+ScQz11HKucLNhTpYDSt/LpsQBqXAcvKA9KeKZYiyHZ93fiiOO6oLOhhGHW91nw2rEwdOOQ3Fnw1gOnDHKD2/5NkvOr9d5OFPM23LUOFk+3l6Ob/bk/ywu9JlileLw83l5vgCfz3KczIZ5W46ypjz29fqIPhuWOI7pj7qr/fAzG1Yvjr4vaOfeiKs+/Ei7HH0lOFMsZRzLZsDDeLg6U8xnHB4epzVyzIZVjaPLC9o1YfWN0ttsmM/lCC3NbFiyOKKfR97UjSPcO7S9Pq7DM8UyLYeH2ch0plimOOLyORuWJo6Cs7H4ppLNhjWII9zTjsbczoblWI7iGQ3S5UUZ4vAg35lizuNI/xns+UyxNnFUvY5eKaBZN5tyNsz5cuTmfDYsehxVz52JN551NqxZHLygjSjwcoTuxv+ZYqHjaOBif4nPFAsRx8lHiNlooF0cfr7TaZYzFeaeDQuxHMeYjTZCxoE2msZR5AVt+9k4+RHTnyk21HJstrvuz3sCnSk2VBwFjTAbFi6O9b+4Y9l4FDnLYs2GtY8jwXX0QWbDYi1H39/346fOZiLFUUqXp6XhzhQbIY6yKYxzpliXOLq/nlx8HxafLBFnw9IvR9kQ//z+VfDW/EsehwdBZ8N6xRH3ZBlK5uXgTFkpcxwexD1TLHEcU2Zj+rQMOBvWMY4RjvzQs2FZl2N6eVP+5ZizYVnjQBE946h0sjg5sKKfKcZy2KWYhj1TLF8czEZB2eJYRiU18mxY9zjKfqIzG2WxHJCI45/j1Rn8TLFMcXCmFNc/DicPqv1/T5gN8xBHEU4KyzQbliaOspiNPRdxrPy8LzgbThbIiVF+l/0s14+f+z/MmpBkZ4o5WY41qn6uXz9+foUyoPBxFHdc2z6R85Xkmw3zc6xstrsF3zLU8inCZrszu7eRvunNSxyuHJZ63N/XSHxVknI2zNWxMncGas/GxZ8EdPt8nzWLPUdxuDK9vMR9+Iqj7BcGYyVfcVjp7zfBGu7isEuPPWU0c3Vz99D7PkjfXtySRWOu40BfHo8VOEEckIgDEnFAIg5IxAGJOCARByTigEQckIgDEnFAIg5IxAGJOCARByTigEQckIgDEnFAIg5IxAGJOCARByTigEQckIgDEnFAIg5IxAGJOCARByTigEQckIgDEnFAIg5IxAGJOCARByTigPQX219pyxJKuQ8AAAAASUVORK5CYII=" alt="Worklyra icon"><div><b>Worklyra</b><span>iPhone Safari: Share → Add to Home Screen → Add. Icon tap cheythaal full-screen app pole open aavum.</span></div></div></div>`;
+if(window.matchMedia('(display-mode: standalone)').matches||navigator.standalone)document.body.classList.add('standalone');
+
+function renderSettings(){
+ const dark=document.body.classList.contains('dark');
+ if(guestMode){const g=guestStore();
+  $('#tab-settings').innerHTML=`<div class="page-head"><h3><img class="ic" src="icons/settings.svg" alt="">Settings</h3><span class="meta">Guest / Self</span></div>
+  <div class="card compact"><h3>Guest profile</h3>
+   <label>Your name<input id="guestName" value="${esc(g.name||'Guest')}"></label>
+   <label>Department<select id="guestDept">${DEPARTMENTS.map(d=>`<option ${d===(g.dept||'General')?'selected':''}>${d}</option>`).join('')}</select></label>
+   <button class="primary" onclick="guestSaveProfile()">Save</button>
+   <p class="meta">No registration. Attendance &amp; work log are saved on this phone only. Clearing browser/app data will erase them — export regularly.</p></div>
+  <div class="card compact"><h3>My data</h3>
+   <div class="setting-row"><span>Attendance days</span><b>${Object.keys(g.attendance||{}).length}</b></div>
+   <div class="setting-row"><span>Work log entries</span><b>${(g.entries||[]).length}</b></div>
+   <div class="setting-row"><span>Export / share log</span><button class="small-btn primary" onclick="guestExport()">Share</button></div>
+   <div class="setting-row"><span>Dark mode</span><button class="small-btn ${dark?'primary':''}" onclick="toggleTheme()">${dark?'On':'Off'}</button></div>
+   <div class="setting-row"><span>Clear guest data</span><button class="small-btn danger" onclick="guestClear()">Clear</button></div></div>
+  ${typeof exportHtml==='function'?exportHtml():''}
+  ${typeof importHtml==='function'?importHtml():''}
+  ${IOS_INSTALL_HTML}
+  <button class="big" onclick="exitGuest()">Switch role / mode</button>
+  <button class="danger big logout-bottom" onclick="exitGuest()"><img class="ic ic-white" src="icons/log-out.svg" alt="">Exit Guest mode</button>`;
+  return}
+ $('#tab-settings').innerHTML=`<div class="page-head"><h3><img class="ic" src="icons/settings.svg" alt="">Settings</h3><span class="meta">${esc(isAdmin()?'Company Admin':(me.job_role||roleLabel(role())))}</span></div>
+ <div class="card compact">
+  <div class="setting-row"><span>Name</span><b>${esc(me.full_name||'—')}${me.employee_id?' · ID '+esc(me.employee_id):''}</b></div>
+  <div class="setting-row"><span>Email</span><b>${esc(me.email||'—')}</b></div>
+  <div class="setting-row"><span>Company</span><b>${esc(company.name||'—')}</b></div>
+  <div class="setting-row"><span>Role / Trade</span><b>${esc(isAdmin()?'Company Admin':(me.job_role||roleLabel(role())))}${me.trade?' · '+esc(me.trade):''}</b></div>
+  <div class="setting-row"><span>Basic details</span><button class="small-btn" onclick="openOnboarding(true)">View</button></div>
+  <div class="setting-row"><span>Dark mode</span><button class="small-btn ${dark?'primary':''}" onclick="toggleTheme()">${dark?'On':'Off'}</button></div>
+  <div class="setting-row"><span>Sign-in</span><b>Google</b></div></div>
+ ${isAdmin()&&!rolePreview?`<div class="card compact"><h3>Preview as</h3><p class="meta">Test role interface with sample data. Real data will not change.</p>
+  <div class="chip-grid">${['Company Admin','PM','Engineer','Site Engineer','Supervisor','Labour'].map(r=>`<button type="button" class="opt-chip" onclick="startRolePreview('${r}')">${r}</button>`).join('')}</div>
+  <label>Department<select id="previewDept">${DEPARTMENTS.map(d=>`<option ${d==='Electrical'?'selected':''}>${d}</option>`).join('')}</select></label></div>`:''}
+ ${assessmentHtml()}
+ ${adminHtml()}
+ ${typeof exportHtml==='function'?exportHtml():''}
+ ${typeof importHtml==='function'?importHtml():''}
+ ${IOS_INSTALL_HTML}
+ <button class="big" onclick="switchRoleMode()">Switch role / mode</button>
+ <button class="danger big logout-bottom" onclick="logout()"><img class="ic ic-white" src="icons/log-out.svg" alt="">Logout</button>`;
+}
+window.toggleTheme=()=>{const dark=document.body.classList.toggle('dark');localStorage.setItem('worklyra_theme',dark?'dark':'light');renderSettings()};
+window.logout=logout;
+window.resetPassword=async()=>{try{await auth('/recover',{method:'POST',body:JSON.stringify({email:me.email})});toast('Reset email sent')}catch(e){toast(e.message)}};
+
+/* First-open flow: welcome once -> designation -> Admin full / passkey / no-key local */
+const FIRST_ROLES=['Company Admin','PM','Engineer','Site Engineer','Supervisor','Labour'];
+let firstFlow={role:'Site Engineer',dept:'Electrical',designation:''};
+function pendingFlow(){try{return JSON.parse(localStorage.getItem('worklyra_pending_flow'))}catch{return null}}
+function savePendingFlow(f){localStorage.setItem('worklyra_pending_flow',JSON.stringify(f))}
+function clearPendingFlow(){localStorage.removeItem('worklyra_pending_flow')}
+function renderFirstFlow(){
+ const rg=$('#firstRoleGrid');rg.innerHTML=FIRST_ROLES.map(r=>`<button type="button" class="role-card${firstFlow.role===r?' selected':''}" data-first-role="${r}"><b>${r}</b><span>${r==='Company Admin'?'Full access':r==='Labour'?'Own work + team':'Team access'}</span></button>`).join('');
+ rg.querySelectorAll('[data-first-role]').forEach(b=>b.onclick=()=>{firstFlow.role=b.dataset.firstRole;if(firstFlow.role!=='Company Admin'&&!firstFlow.designation)firstFlow.designation=firstFlow.role;renderFirstFlow()});
+ const admin=firstFlow.role==='Company Admin';$('#firstDeptBox').classList.toggle('hidden',admin);
+ if(!admin){
+  const dc=$('#firstDeptChips');dc.innerHTML=DEPARTMENTS.map(d=>`<button type="button" class="opt-chip${firstFlow.dept===d?' selected':''}" data-first-dept="${d}">${d}</button>`).join('');
+  dc.querySelectorAll('[data-first-dept]').forEach(b=>b.onclick=()=>{firstFlow.dept=b.dataset.firstDept;firstFlow.designation='';renderFirstFlow()});
+  const inp=$('#firstDesignation');inp.value=firstFlow.designation||'';inp.oninput=()=>{firstFlow.designation=inp.value};
+  const sc=$('#firstDesigChips');sc.innerHTML=(DESIGNATIONS[firstFlow.dept]||[]).map(d=>`<button type="button" class="opt-chip${firstFlow.designation===d?' selected':''}" data-first-desig="${d}">${d}</button>`).join('');
+  sc.querySelectorAll('[data-first-desig]').forEach(b=>b.onclick=()=>{firstFlow.designation=b.dataset.firstDesig;renderFirstFlow()});
+ }
+}
+function openDesignation(){const p=pendingFlow();if(p&&p.role)firstFlow={...firstFlow,...p};renderFirstFlow();show('designationView')}
+function openAccess(flow){
+ firstFlow={...firstFlow,...(flow||{})};savePendingFlow(firstFlow);
+ const admin=firstFlow.role==='Company Admin';
+ $('#accessTitle').textContent=admin?'Company Admin':firstFlow.role+' access';
+ $('#accessSub').textContent=admin?'Full access':'Passkey from your Admin';
+ $('#adminAccessBox').classList.toggle('hidden',!admin);
+ $('#passkeyAccessBox').classList.toggle('hidden',admin);
+ if(!admin){$('#passkeyCompany').value=firstFlow.shareId||'';$('#passkeyValue').value='';
+  $('#passkeyNote').textContent=session?'Enter the share ID + passkey given by your Company Admin.':'Enter share ID + passkey. Google sign-in will be asked only to open secure cloud access.'}
+ show('accessView');
+}
+window.switchRoleMode=()=>{openDesignation()};
+$('#welcomeContinue').onclick=()=>{localStorage.setItem('worklyra_welcome_seen','1');openDesignation()};
+$('#designationContinue').onclick=()=>{localStorage.setItem('worklyra_welcome_seen','1');
+ if(firstFlow.role!=='Company Admin')firstFlow.designation=($('#firstDesignation').value||firstFlow.designation||firstFlow.role).trim();
+ openAccess(firstFlow)};
+$('#accessBack').onclick=openDesignation;
+$('#noKeyLogin').onclick=()=>{const g=guestStore();g.role=firstFlow.role;g.dept=firstFlow.dept||'General';g.designation=firstFlow.designation||firstFlow.role;saveGuestStore(g);clearPendingFlow();startGuest()};
+
+/* Onboarding: basic details once after first login */
+const ONB_ROLES=['Company Admin','PM','Engineer','Site Engineer','Supervisor','Labour'];
+const ONB_TRADES=DEPARTMENTS;
+const onbState={role:'Site Engineer',trade:'General',designation:'',experience:'1-3 years',knowledge:'Basic',safety:'Basic',preferred:'',skills:new Set(),tools:new Set()};
+const ONB_EXP=['Fresher','0-1 years','1-3 years','3-5 years','5-10 years','10+ years'];
+const ONB_LEVEL=['No knowledge','Basic','Good','Expert'];
+const onbOpts=()=>ENTRY_OPTIONS[normDept(onbState.trade)];
+function onbVisibility(){const r=onbState.role,admin=r==='Company Admin',lab=r==='Labour';
+ const show=(id,v)=>{const el=$(id);if(el)el.classList.toggle('hidden',!v)};
+ show('#onbDeptField',!admin);show('#onbDesigField',!admin);show('#onbDesigChipsField',!admin);
+ show('#onbIdPhoneField',!admin);show('#onbInviteField',!admin);
+ show('#onbExpField',!admin);show('#onbKnowField',!admin);
+ show('#onbSkillField',lab);show('#onbToolField',lab);show('#onbSafetyField',lab);show('#onbPrefField',lab);
+ const inv=$('#onboardingForm')?.inviteCode;if(inv)inv.required=!admin;}
+function renderOnbChips(){onbVisibility();
+ const mk=(id,items,key)=>{const box=$(id);box.innerHTML='';items.forEach(x=>{const b=document.createElement('button');b.type='button';b.className='opt-chip'+(onbState[key]===x?' selected':'');b.textContent=x;b.onclick=()=>{onbState[key]=x;renderOnbChips()};box.append(b)})};
+ mk('#onbRoleChips',ONB_ROLES,'role');const tb=$('#onbTradeChips');tb.innerHTML='';ONB_TRADES.forEach(x=>{const b=document.createElement('button');b.type='button';b.className='opt-chip'+(onbState.trade===x?' selected':'');b.textContent=x;b.onclick=()=>{onbState.trade=x;onbState.skills.clear();onbState.tools.clear();onbState.preferred='';onbState.designation='';const di=$('#onbDesignation');if(di)di.value='';renderOnbChips()};tb.append(b)});
+ const dc=$('#onbDesigChips');if(dc){dc.innerHTML='';(DESIGNATIONS[normDept(onbState.trade)]||[]).forEach(x=>{const b=document.createElement('button');b.type='button';b.className='opt-chip'+(onbState.designation===x?' selected':'');b.textContent=x;b.onclick=()=>{onbState.designation=x;const inp=$('#onbDesignation');if(inp)inp.value=x;renderOnbChips()};dc.append(b)})}
+ mk('#onbExpChips',ONB_EXP,'experience');mk('#onbKnowChips',ONB_LEVEL,'knowledge');mk('#onbSafetyChips',ONB_LEVEL,'safety');
+ const multi=(id,items,set,customId)=>{const box=$(id);box.innerHTML='';items.forEach(x=>{const b=document.createElement('button');b.type='button';b.className='opt-chip'+(set.has(x)?' selected':'');b.textContent=x;b.onclick=()=>{set.has(x)?set.delete(x):set.add(x);renderOnbChips()};box.append(b)});
+  const o=document.createElement('button');o.type='button';o.className='opt-chip other'+(set.has('Other')?' selected':'');o.textContent='Other';o.onclick=()=>{set.has('Other')?set.delete('Other'):set.add('Other');$(customId).classList.toggle('hidden',!set.has('Other'));renderOnbChips()};box.append(o)};
+ multi('#onbSkillChips',onbOpts().skills,onbState.skills,'#onbSkillCustom');
+ multi('#onbToolChips',onbOpts().tools,onbState.tools,'#onbToolCustom');
+ const pref=$('#onbPrefChips');pref.innerHTML='';[...onbOpts().pref,'Other'].forEach(x=>{const b=document.createElement('button');b.type='button';b.className='opt-chip'+(onbState.preferred===x?' selected':'')+(x==='Other'?' other':'');b.textContent=x;b.onclick=()=>{onbState.preferred=x;$('#onbPrefCustom').classList.toggle('hidden',x!=='Other');renderOnbChips()};pref.append(b)});
+}
+window.openOnboarding=(fromSettings=false)=>{
+ const saved=PREVIEW?JSON.parse(localStorage.getItem('worklyra_onboarding')||'{}'):{};
+ const f=$('#onboardingForm');
+ f.name.value=saved.name||me?.full_name||'';f.company.value=saved.company||me?.company_name||company?.name||'';
+ f.site.value=saved.site||me?.site_name||data.sites[0]?.name||'';f.employeeId.value=saved.employeeId||me?.employee_id||'';
+ f.phone.value=saved.phone||me?.phone||'';
+ const _pf=pendingFlow()||{};onbState.role=saved.role||_pf.role||me?.job_role||'Site Engineer';onbState.designation=saved.designation||_pf.designation||me?.designation||'';const _di=$('#onbDesignation');if(_di)_di.value=onbState.designation;onbState.trade=normDept(saved.trade||_pf.dept||me?.trade||'General');
+ onbState.experience=saved.experience||me?.experience_years||'1-3 years';onbState.knowledge=saved.knowledge||me?.work_knowledge||'Basic';
+ onbState.safety=saved.safety||me?.safety_knowledge||'Basic';onbState.preferred=saved.preferred||me?.preferred_work||'';
+ onbState.skills=new Set(saved.skills||me?.skills||[]);onbState.tools=new Set(saved.tools||me?.tools_known||[]);
+ f.inviteCode.value=saved.inviteCode||_pf.shareId||me?.company_invite_code||'';
+ renderOnbChips();$('#onboardingBack').classList.toggle('hidden',!fromSettings);show('onboardingView');
+};
 $('#onboardingBack').onclick=()=>show('appView');
 $('#onboardingForm').addEventListener('submit',async e=>{
  e.preventDefault();const f=new FormData(e.target);
@@ -674,7 +963,7 @@ $('#entryForm').addEventListener('submit',async e=>{e.preventDefault();const f=n
   for(const item of needs)await rest('/requirements',{method:'POST',body:JSON.stringify({company_id:company.id,site_id:f.get('site'),requested_by:me.id,entry_id:entry.id,item,qty:$('#needQty').value.trim(),note:`From ${entryState.trade} daily entry`,status:'pending'})});
   $('#entryDialog').close();toast(isAdmin()?'Entry saved · stock auto deducted':'Entry submitted for admin approval');reload('log');if(window.syncSoon)syncSoon();
  }catch(err){toast(err.message)}});
-if('serviceWorker' in navigator&&location.protocol.startsWith('http')){let refreshing=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(refreshing||sessionStorage.getItem('worklyra_sw43'))return;refreshing=true;sessionStorage.setItem('worklyra_sw43','1');location.reload()});navigator.serviceWorker.register('sw.js?v=43',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{})}
+if('serviceWorker' in navigator&&location.protocol.startsWith('http')){let refreshing=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(refreshing||sessionStorage.getItem('worklyra_sw44'))return;refreshing=true;sessionStorage.setItem('worklyra_sw44','1');location.reload()});navigator.serviceWorker.register('sw.js?v=44',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{})}
 
 /* Role Preview: sample data only, writes blocked, exit restores Admin */
 window.startRolePreview=label=>{
