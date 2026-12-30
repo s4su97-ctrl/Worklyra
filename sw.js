@@ -1,4 +1,4 @@
-const CACHE='worklyra-live-v36';
+const CACHE='worklyra-live-v37';
 const CORE=['./','index.html','styles.css?v=36','app.js?v=36','import.js?v=36','config.js?v=36','manifest.webmanifest?v=36','logo.svg','icons/calendar-check.svg','icons/clipboard-list.svg','icons/package.svg','icons/folder-open.svg','icons/settings.svg','icons/plus.svg'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==CACHE).map(x=>caches.delete(x)))).then(()=>clients.claim()))});

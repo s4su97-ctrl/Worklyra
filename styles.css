@@ -591,3 +591,26 @@ body.standalone .ios-install{display:none}
 .ios-install b{display:block;font-size:14px}.ios-install span{display:block;margin-top:3px;font-size:12.5px;line-height:1.45;color:#5b6472}
 .ios-install-card .ios-install{margin-top:8px}body.dark .ios-install{background:rgba(19,38,53,.6)}body.dark .ios-install span{color:#b8c4cf}
 .topbar{padding-top:calc(8px + env(safe-area-inset-top))}
+
+/* First-open welcome / designation */
+body.returning #welcomeView{display:none!important}
+.welcome-card{text-align:center;padding:34px 24px}
+.welcome-brand{display:grid;justify-items:center;gap:8px;margin-bottom:26px}
+.welcome-brand .logo{width:92px;height:92px;border-radius:26px}
+.welcome-brand h1{margin:8px 0 0;font-size:42px;letter-spacing:-1px}
+.welcome-brand p{margin:0;color:var(--muted,#607583)}
+.role-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:16px 0}
+.role-card{min-height:74px;text-align:left;border-radius:18px;padding:13px;background:rgba(239,234,255,.62);border:1px solid rgba(124,58,237,.18)}
+.role-card b{display:block;font-size:16px}.role-card span{display:block;margin-top:4px;font-size:12px;opacity:.72}
+.role-card.selected{background:linear-gradient(135deg,#7c3aed,#6d28ff);color:#fff;border-color:transparent;box-shadow:0 10px 24px rgba(109,40,255,.28)}
+body.dark .role-card{background:rgba(36,22,64,.55)}
+body.dark .role-card.selected{background:linear-gradient(135deg,#7c3aed,#6d28ff)}
+#firstDeptBox{margin-bottom:14px}
+#designationView .login-card{padding:18px}
+#designationView .brand h1{font-size:28px}
+#designationView .role-grid{gap:7px;margin:12px 0}
+#designationView .role-card{min-height:56px;padding:9px 11px}
+#designationView .role-card b{font-size:14px}
+#designationView .chip-grid.dept-grid .opt-chip{min-height:30px}
+#designationView label{margin:9px 0 6px}
+#designationView input{min-height:42px;padding:9px 12px}

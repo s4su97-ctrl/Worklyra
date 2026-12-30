@@ -71,7 +71,7 @@ async function loadData(){
 const memberName=id=>data.members.find(m=>m.user_id===id)?.profiles?.full_name||'';
 const memberEmp=id=>data.members.find(m=>m.user_id===id)?.employee_id||data.members.find(m=>m.user_id===id)?.profiles?.employee_id||'';
 const idBadge=id=>memberEmp(id)?` <span class="pill">ID ${esc(memberEmp(id))}</span>`:'';
-function show(view){['loginView','onboardingView','setupView','appView'].forEach(v=>{const el=$('#'+v);if(el)el.classList.toggle('hidden',v!==view)})}
+function show(view){['welcomeView','designationView','accessView','onboardingView','setupView','appView'].forEach(v=>{const el=$('#'+v);if(el)el.classList.toggle('hidden',v!==view)})}
 
 
 /* Guest / Self mode: no registration, phone localStorage only. */
@@ -80,17 +80,17 @@ function guestStore(){try{return JSON.parse(localStorage.getItem(GUEST_KEY))||{n
 function saveGuestStore(g){localStorage.setItem(GUEST_KEY,JSON.stringify(g))}
 function loadGuestData(){
  const g=guestStore();
- me={id:'guest-self',full_name:g.name||'Guest',email:'Guest · this phone only',job_role:'Guest',trade:g.dept||'General',designation:'Guest'};
- company={id:'guest-company',name:'Guest / Self mode',invite_code:''};
- membership={id:'guest-m',user_id:me.id,role:'worker',status:'approved',job_role:'Guest'};
+ me={id:'guest-self',full_name:g.name||'Guest',email:'Attendance & log only · this phone',job_role:g.role||'Guest',trade:g.dept||'General',designation:g.designation||g.role||'Guest'};
+ company={id:'guest-company',name:'Attendance & log only',invite_code:''};
+ membership={id:'guest-m',user_id:me.id,role:'worker',status:'approved',job_role:me.job_role};
  data={sites:[{id:'guest-site',name:'My site'}],materials:[],requirements:[],files:[],
-  members:[{id:'guest-m',user_id:me.id,role:'worker',status:'approved',profiles:{full_name:me.full_name,email:me.email,job_role:'Guest',trade:me.trade}}],
+  members:[{id:'guest-m',user_id:me.id,role:'worker',status:'approved',profiles:{full_name:me.full_name,email:me.email,job_role:me.job_role,trade:me.trade}}],
   attendance:Object.entries(g.attendance||{}).map(([d,a])=>({id:'guest-a-'+d,worker_id:me.id,site_id:'guest-site',att_date:d,mark:a.mark,area:a.note||'',status:'approved',sites:{name:'My site'}})),
   entries:(g.entries||[]).map(e=>({...e,worker_id:me.id,site_id:'guest-site',approval:'approved',profiles:{full_name:me.full_name},sites:{name:'My site'}}))};
  currentPage='attendance';
 }
-function startGuest(){guestMode=true;rolePreview=null;localStorage.setItem('worklyra_guest_active','1');loadGuestData();renderApp();show('appView');switchTab('attendance');toast('Guest mode · saved on this phone only')}
-function exitGuest(){guestMode=false;localStorage.removeItem('worklyra_guest_active');me=company=membership=null;show('loginView')}
+function startGuest(){guestMode=true;rolePreview=null;localStorage.setItem('worklyra_guest_active','1');localStorage.setItem('worklyra_welcome_seen','1');loadGuestData();renderApp();show('appView');switchTab('attendance');toast('Attendance & log only · saved on this phone')}
+function exitGuest(){guestMode=false;localStorage.removeItem('worklyra_guest_active');me=company=membership=null;openDesignation()}
 function guestLogText(){
  const g=guestStore();
  const att=Object.entries(g.attendance||{}).sort().map(([d,a])=>`- ${d}: ${a.mark}${a.note?' · '+a.note:''}`).join('\n')||'- None';
@@ -145,13 +145,15 @@ let _bootRetried=false;
 async function boot(){
  if(!session&&localStorage.getItem('worklyra_guest_active')==='1'){startGuest();return}
  if(PREVIEW){loadDemo();renderApp();show('appView');return}
- if(!SB||!ANON){$('#setupNotice').classList.remove('hidden');show('loginView');return}
- if(!session){show('loginView');return}
+ if(!SB||!ANON){$('#setupNotice').classList.remove('hidden');openDesignation();return}
+ if(!session){localStorage.getItem('worklyra_welcome_seen')==='1'?openDesignation():show('welcomeView');return}
  try{
   const u=await auth('/user');session.user=u;saveSession(session);
   await ensureProfile();
-  if(!me.onboarding_completed){openOnboarding();return}
   await loadMembership();
+  const _pend=pendingFlow();
+  if(_pend&&_pend.role&&_pend.role!=='Company Admin'&&(!membership||membership.status!=='approved')){openAccess(_pend);return}
+  if(!me.onboarding_completed){openOnboarding();return}
   if(!membership||membership.status!=='approved'){
    $('#setupUser').textContent=me.full_name+' · '+me.email+(me.employee_id?' · ID '+me.employee_id:'');
    const _adm=me.job_role==='Company Admin';
@@ -163,7 +165,7 @@ async function boot(){
    show('setupView');return;
   }
   await loadData();renderApp();show('appView');
- }catch(e){if(!_bootRetried&&await refreshSession()){_bootRetried=true;return boot()}toast('Load failed: '+e.message);show(session?'setupView':'loginView')}
+ }catch(e){if(!_bootRetried&&await refreshSession()){_bootRetried=true;return boot()}toast('Load failed: '+e.message);show(session?'setupView':'designationView')}
 }
 const _isNative=()=>!!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform());
 $('#googleLogin').onclick=async()=>{
@@ -188,18 +190,18 @@ if(_isNative()&&window.Capacitor.Plugins&&window.Capacitor.Plugins.App){
  window.Capacitor.Plugins.App.addListener('appUrlOpen',e=>_handleAuthUrl(e&&e.url));
  window.Capacitor.Plugins.App.getLaunchUrl().then(r=>{if(r&&r.url)_handleAuthUrl(r.url)}).catch(()=>{});
 }
-$('#guestLogin').onclick=startGuest;
 async function redeemPasskey(shareId,passkey){
- if(!session||!session.access_token){toast('First Continue with Google, then enter Admin passkey');return false}
+ const flow=pendingFlow()||firstFlow;
  if(!shareId||!passkey){toast('Enter share ID and passkey');return false}
- try{const r=await api('/admin-passkey',{method:'POST',body:JSON.stringify({action:'redeem',share_id:shareId.trim().toUpperCase(),passkey})},'/functions/v1');
-  toast('Admin access open · '+(r.company_name||'company'));_bootRetried=false;await boot();return true;
+ if(!session||!session.access_token){savePendingFlow({...flow,shareId:shareId.trim().toUpperCase()});toast('Sign in with Google to open secure access');$('#adminAccessBox').classList.remove('hidden');$('#passkeyNote').textContent='After Google sign-in you will come back here. Enter the passkey again to open access.';return false}
+ try{const r=await api('/admin-passkey',{method:'POST',body:JSON.stringify({action:'redeem',share_id:shareId.trim().toUpperCase(),passkey,role:flow.role,trade:flow.dept||null,designation:flow.designation||flow.role})},'/functions/v1');
+  clearPendingFlow();toast((flow.role||'Role')+' access open · '+(r.company_name||'company'));_bootRetried=false;await boot();return true;
  }catch(e){toast(e.message);return false}
 }
 $('#passkeyLogin').onclick=()=>redeemPasskey($('#passkeyCompany').value,$('#passkeyValue').value);
-$('#passkeyJoinForm').addEventListener('submit',async e=>{e.preventDefault();const f=new FormData(e.target);
+$('#passkeyJoinForm').addEventListener('submit',async e=>{e.preventDefault();firstFlow={role:'Company Admin'};savePendingFlow(firstFlow);const f=new FormData(e.target);
  if(await redeemPasskey(String(f.get('shareId')||''),String(f.get('passkey')||'')))e.target.reset()});
-async function logout(){if(guestMode)return exitGuest();if(PREVIEW)return toast('Preview mode');try{await auth('/logout',{method:'POST'})}catch{}saveSession(null);me=company=membership=null;show('loginView')}
+async function logout(){if(guestMode)return exitGuest();if(PREVIEW)return toast('Preview mode');try{await auth('/logout',{method:'POST'})}catch{}saveSession(null);me=company=membership=null;openDesignation()}
 $('#setupLogout').onclick=logout;$('#refreshSetup').onclick=boot;
 $('#createCompanyForm').addEventListener('submit',async e=>{
  e.preventDefault();const f=new FormData(e.target),btn=e.target.querySelector('button[type=submit],button.primary,button');
@@ -229,17 +231,17 @@ async function reload(page){await loadData();renderApp();if(page)switchTab(page)
 const PAGES=['attendance','log','material','files','settings'];
 const PAGE_LABEL={attendance:'Attendance',log:'Log',material:'Material',files:'Files',settings:'Settings'};
 const PAGE_ICON={attendance:'calendar-check',log:'clipboard-list',material:'package',files:'folder-open',settings:'settings'};
-const visiblePages=()=>PAGES;
+const visiblePages=()=>guestMode?['attendance','log','settings']:PAGES;
 function setTrack(px=0){const i=PAGES.indexOf(currentPage);$('#slidesTrack').style.transform=`translateX(calc(${-i*100}% + ${px}px))`}
-function buildBottomNav(){if($('#bottomNav').children.length)return;
- $('#bottomNav').innerHTML=PAGES.map((p,i)=>`<button type="button" class="bottom-nav-item" data-nav="${p}" aria-label="${PAGE_LABEL[p]}"><img class="ic" src="icons/${PAGE_ICON[p]}.svg" alt="" aria-hidden="true" loading="lazy"><span>${PAGE_LABEL[p]}</span></button>`).join('')}
-function switchTab(name){if(!PAGES.includes(name))name=PAGES[0];currentPage=name;buildBottomNav();renderPage(name);const sl=$('#slides');if(sl){sl.scrollLeft=0;sl.scrollTop=0}
+function buildBottomNav(){const pages=visiblePages();if($('#bottomNav').dataset.pages===pages.join(','))return;$('#bottomNav').dataset.pages=pages.join(',');
+ $('#bottomNav').innerHTML=pages.map((p,i)=>`<button type="button" class="bottom-nav-item" data-nav="${p}" aria-label="${PAGE_LABEL[p]}"><img class="ic" src="icons/${PAGE_ICON[p]}.svg" alt="" aria-hidden="true" loading="lazy"><span>${PAGE_LABEL[p]}</span></button>`).join('')}
+function switchTab(name){if(guestMode&&!visiblePages().includes(name))name='attendance';if(!PAGES.includes(name))name=PAGES[0];currentPage=name;buildBottomNav();renderPage(name);const sl=$('#slides');if(sl){sl.scrollLeft=0;sl.scrollTop=0}
  $('#slidesTrack').style.transition='transform .32s cubic-bezier(.25,.8,.3,1)';setTrack();
  $$('#bottomNav .bottom-nav-item').forEach(b=>{const on=b.dataset.nav===name;b.classList.toggle('active',on);b.setAttribute('aria-current',on?'page':'false')});
  const pg=$('#tab-'+name);if(pg){pg.scrollTop=0;pg.scrollLeft=0}}
 window.switchTab=switchTab;
 $('#bottomNav').addEventListener('click',e=>{const b=e.target.closest('[data-nav]');if(b)switchTab(b.dataset.nav)});
-function slideBy(d){const i=PAGES.indexOf(currentPage)+d;if(i>=0&&i<PAGES.length)switchTab(PAGES[i])}
+function slideBy(d){const pages=visiblePages();const i=pages.indexOf(currentPage)+d;if(i>=0&&i<pages.length)switchTab(pages[i])}
 /* Swipe / drag only — no slide buttons. Vertical scroll stays native (touch-action:pan-y). */
 (()=>{const el=$('#slides'),track=$('#slidesTrack');let x0=null,y0=0,dx=0,drag=false,swiped=false,raf=0;
  el.addEventListener('pointerdown',e=>{if(e.target.matches('input,select,textarea'))return;x0=e.clientX;y0=e.clientY;dx=0;drag=false;swiped=false});
@@ -394,8 +396,8 @@ window.downloadBackup=()=>{const blob=new Blob([JSON.stringify({exported_at:new 
 function adminHtml(){if(!isAdmin())return '';
  return `<div class="card"><h3><img class="ic" src="icons/shield-check.svg" alt="">Admin</h3>
  <p class="meta">Company: <b>${esc(company.name)}</b> · Invite code: <b>${esc(company.invite_code||'')}</b></p>
- <h4>Admin passkey</h4><p class="meta">Share ID: <b>${esc(company.invite_code||'')}</b>. Create a secret passkey and share both only with a trusted Admin. Passkey is stored hashed on the server, never shown again.</p>
- <div class="row wrap"><button class="primary small-btn" onclick="createPasskey()">Create / regenerate passkey</button><span class="meta" id="passkeyStatus"></span></div>
+ <h4>Team passkeys</h4><p class="meta">Share ID: <b>${esc(company.invite_code||'')}</b>. Create a separate passkey for each designation and share only with that role. Stored hashed on the server, never shown again.</p>
+ <div class="row wrap"><select id="passkeyRole" style="width:auto;margin:0">${['Company Admin','PM','Engineer','Site Engineer','Supervisor','Labour'].map(r=>`<option>${r}</option>`).join('')}</select><button class="primary small-btn" onclick="createPasskey()">Create / regenerate</button><span class="meta" id="passkeyStatus"></span></div>
  <p class="meta" id="passkeyOnce"></p>
  <h4>Requests</h4>${data.members.filter(m=>m.status==='pending').map(m=>`<div class="card" style="box-shadow:none"><b>${esc(m.profiles.full_name)}</b>
   <p class="meta">${esc(m.profiles.email)}${memberEmp(m.user_id)?' · ID '+esc(memberEmp(m.user_id)):''}</p>
@@ -419,10 +421,10 @@ window.rejectMember=async id=>{try{await rest(`/memberships?id=eq.${id}`,{method
 window.addSite=async()=>{if(!$('#newSite').value.trim())return toast('Enter site name');try{await rest('/sites',{method:'POST',body:JSON.stringify({company_id:company.id,name:$('#newSite').value.trim(),location:$('#newSiteLoc').value.trim()})});toast('Site added');reload('settings')}catch(e){toast(e.message)}};
 window.addMaterial=async()=>{if(!$('#newMat').value.trim())return toast('Enter material name');try{await rest('/materials',{method:'POST',body:JSON.stringify({company_id:company.id,name:$('#newMat').value.trim(),unit:$('#newMatUnit').value||'Nos',balance:Number($('#newMatBal').value||0),low_threshold:Number($('#newMatLow').value||0)})});toast('Material added');reload('material')}catch(e){toast(e.message)}};
 
-window.createPasskey=async()=>{if(!confirm('Create a new Admin passkey? Old passkey will stop working.'))return;
- try{const r=await api('/admin-passkey',{method:'POST',body:JSON.stringify({action:'set',company_id:company.id})},'/functions/v1');
-  const el=$('#passkeyOnce');if(el)el.innerHTML='New passkey (copy now, shown once): <b>'+esc(r.passkey)+'</b> · Share ID: <b>'+esc(company.invite_code||'')+'</b>';
-  toast('Admin passkey created');
+window.createPasskey=async()=>{const role=$('#passkeyRole')?.value||'Company Admin';if(!confirm('Create a new '+role+' passkey? Old '+role+' passkey will stop working.'))return;
+ try{const r=await api('/admin-passkey',{method:'POST',body:JSON.stringify({action:'set',company_id:company.id,role})},'/functions/v1');
+  const el=$('#passkeyOnce');if(el)el.innerHTML=esc(role)+' passkey (copy now, shown once): <b>'+esc(r.passkey)+'</b> · Share ID: <b>'+esc(company.invite_code||'')+'</b>';
+  toast(role+' passkey created');
  }catch(e){toast(e.message)}};
 
 /* Member assessment: Supervisor+ view team profiles to assign work; Labour own only */
@@ -456,6 +458,7 @@ function renderSettings(){
    <div class="setting-row"><span>Clear guest data</span><button class="small-btn danger" onclick="guestClear()">Clear</button></div></div>
   ${typeof importHtml==='function'?importHtml():''}
   ${IOS_INSTALL_HTML}
+  <button class="big" onclick="exitGuest()">Switch role / mode</button>
   <button class="danger big logout-bottom" onclick="exitGuest()"><img class="ic ic-white" src="icons/log-out.svg" alt="">Exit Guest mode</button>`;
   return}
  $('#tab-settings').innerHTML=`<div class="page-head"><h3><img class="ic" src="icons/settings.svg" alt="">Settings</h3><span class="meta">${esc(isAdmin()?'Company Admin':(me.job_role||roleLabel(role())))}</span></div>
@@ -474,11 +477,50 @@ function renderSettings(){
  ${adminHtml()}
  ${typeof importHtml==='function'?importHtml():''}
  ${IOS_INSTALL_HTML}
+ <button class="big" onclick="switchRoleMode()">Switch role / mode</button>
  <button class="danger big logout-bottom" onclick="logout()"><img class="ic ic-white" src="icons/log-out.svg" alt="">Logout</button>`;
 }
 window.toggleTheme=()=>{const dark=document.body.classList.toggle('dark');localStorage.setItem('worklyra_theme',dark?'dark':'light');renderSettings()};
 window.logout=logout;
 window.resetPassword=async()=>{try{await auth('/recover',{method:'POST',body:JSON.stringify({email:me.email})});toast('Reset email sent')}catch(e){toast(e.message)}};
+
+/* First-open flow: welcome once -> designation -> Admin full / passkey / no-key local */
+const FIRST_ROLES=['Company Admin','PM','Engineer','Site Engineer','Supervisor','Labour'];
+let firstFlow={role:'Site Engineer',dept:'Electrical',designation:''};
+function pendingFlow(){try{return JSON.parse(localStorage.getItem('worklyra_pending_flow'))}catch{return null}}
+function savePendingFlow(f){localStorage.setItem('worklyra_pending_flow',JSON.stringify(f))}
+function clearPendingFlow(){localStorage.removeItem('worklyra_pending_flow')}
+function renderFirstFlow(){
+ const rg=$('#firstRoleGrid');rg.innerHTML=FIRST_ROLES.map(r=>`<button type="button" class="role-card${firstFlow.role===r?' selected':''}" data-first-role="${r}"><b>${r}</b><span>${r==='Company Admin'?'Full access':r==='Labour'?'Own work + team':'Team access'}</span></button>`).join('');
+ rg.querySelectorAll('[data-first-role]').forEach(b=>b.onclick=()=>{firstFlow.role=b.dataset.firstRole;if(firstFlow.role!=='Company Admin'&&!firstFlow.designation)firstFlow.designation=firstFlow.role;renderFirstFlow()});
+ const admin=firstFlow.role==='Company Admin';$('#firstDeptBox').classList.toggle('hidden',admin);
+ if(!admin){
+  const dc=$('#firstDeptChips');dc.innerHTML=DEPARTMENTS.map(d=>`<button type="button" class="opt-chip${firstFlow.dept===d?' selected':''}" data-first-dept="${d}">${d}</button>`).join('');
+  dc.querySelectorAll('[data-first-dept]').forEach(b=>b.onclick=()=>{firstFlow.dept=b.dataset.firstDept;firstFlow.designation='';renderFirstFlow()});
+  const inp=$('#firstDesignation');inp.value=firstFlow.designation||'';inp.oninput=()=>{firstFlow.designation=inp.value};
+  const sc=$('#firstDesigChips');sc.innerHTML=(DESIGNATIONS[firstFlow.dept]||[]).map(d=>`<button type="button" class="opt-chip${firstFlow.designation===d?' selected':''}" data-first-desig="${d}">${d}</button>`).join('');
+  sc.querySelectorAll('[data-first-desig]').forEach(b=>b.onclick=()=>{firstFlow.designation=b.dataset.firstDesig;renderFirstFlow()});
+ }
+}
+function openDesignation(){const p=pendingFlow();if(p&&p.role)firstFlow={...firstFlow,...p};renderFirstFlow();show('designationView')}
+function openAccess(flow){
+ firstFlow={...firstFlow,...(flow||{})};savePendingFlow(firstFlow);
+ const admin=firstFlow.role==='Company Admin';
+ $('#accessTitle').textContent=admin?'Company Admin':firstFlow.role+' access';
+ $('#accessSub').textContent=admin?'Full access':'Passkey from your Admin';
+ $('#adminAccessBox').classList.toggle('hidden',!admin);
+ $('#passkeyAccessBox').classList.toggle('hidden',admin);
+ if(!admin){$('#passkeyCompany').value=firstFlow.shareId||'';$('#passkeyValue').value='';
+  $('#passkeyNote').textContent=session?'Enter the share ID + passkey given by your Company Admin.':'Enter share ID + passkey. Google sign-in will be asked only to open secure cloud access.'}
+ show('accessView');
+}
+window.switchRoleMode=()=>{openDesignation()};
+$('#welcomeContinue').onclick=()=>{localStorage.setItem('worklyra_welcome_seen','1');openDesignation()};
+$('#designationContinue').onclick=()=>{localStorage.setItem('worklyra_welcome_seen','1');
+ if(firstFlow.role!=='Company Admin')firstFlow.designation=($('#firstDesignation').value||firstFlow.designation||firstFlow.role).trim();
+ openAccess(firstFlow)};
+$('#accessBack').onclick=openDesignation;
+$('#noKeyLogin').onclick=()=>{const g=guestStore();g.role=firstFlow.role;g.dept=firstFlow.dept||'General';g.designation=firstFlow.designation||firstFlow.role;saveGuestStore(g);clearPendingFlow();startGuest()};
 
 /* Onboarding: basic details once after first login */
 const ONB_ROLES=['Company Admin','PM','Engineer','Site Engineer','Supervisor','Labour'];
@@ -511,11 +553,11 @@ window.openOnboarding=(fromSettings=false)=>{
  f.name.value=saved.name||me?.full_name||'';f.company.value=saved.company||me?.company_name||company?.name||'';
  f.site.value=saved.site||me?.site_name||data.sites[0]?.name||'';f.employeeId.value=saved.employeeId||me?.employee_id||'';
  f.phone.value=saved.phone||me?.phone||'';
- onbState.role=saved.role||me?.job_role||'Site Engineer';onbState.designation=saved.designation||me?.designation||'';const _di=$('#onbDesignation');if(_di)_di.value=onbState.designation;onbState.trade=normDept(saved.trade||me?.trade||'General');
+ const _pf=pendingFlow()||{};onbState.role=saved.role||_pf.role||me?.job_role||'Site Engineer';onbState.designation=saved.designation||_pf.designation||me?.designation||'';const _di=$('#onbDesignation');if(_di)_di.value=onbState.designation;onbState.trade=normDept(saved.trade||_pf.dept||me?.trade||'General');
  onbState.experience=saved.experience||me?.experience_years||'1-3 years';onbState.knowledge=saved.knowledge||me?.work_knowledge||'Basic';
  onbState.safety=saved.safety||me?.safety_knowledge||'Basic';onbState.preferred=saved.preferred||me?.preferred_work||'';
  onbState.skills=new Set(saved.skills||me?.skills||[]);onbState.tools=new Set(saved.tools||me?.tools_known||[]);
- f.inviteCode.value=saved.inviteCode||me?.company_invite_code||'';
+ f.inviteCode.value=saved.inviteCode||_pf.shareId||me?.company_invite_code||'';
  renderOnbChips();$('#onboardingBack').classList.toggle('hidden',!fromSettings);show('onboardingView');
 };
 $('#onboardingBack').onclick=()=>show('appView');
