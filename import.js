@@ -84,6 +84,16 @@ function impAttCol(head,norm){
  i=norm.findIndex(h=>h.includes('attendance')&&!h.includes('worker')&&!h.includes('manpower'));
  if(i>=0)return{idx:i,source:head[i]};
  return{idx:-1,source:''}}
+function impWorkerList(v){
+ const raw=String(v??'').trim();if(!raw)return[];
+ return raw.split(/[,;\n]/).map(x=>x.trim()).filter(Boolean).map(x=>{
+  const half=/half/i.test(x);
+  const m=x.replace(/\(half[^)]*\)/gi,'').replace(/half day/gi,'').trim()
+   .match(/^(.+?)(?:\s*[-–]\s*(\d{3,}))?(?:\s*\(([^)]*)\))?$/);
+  if(!m)return null;
+  let name=m[1].trim(),id=m[2]||'';
+  if(m[3]&&/supervisor/i.test(m[3]))name+=' (Supervisor)';
+  return{name,id,mark:half?'half':'present'}}).filter(w=>w&&w.name&&!/^\d+$/.test(w.name))}
 function impMark(v){
  const raw=String(v??'').trim();if(!raw)return'';
  const n=impNorm(raw),keys=impOwnKeys();
@@ -125,13 +135,14 @@ function impMapTab(tab){
   for(const k of keys){const i=norm.findIndex(h=>h.includes(k));if(i>=0)return i}return-1};
  const body=rows.slice(hi+1).filter(r=>r.some(c=>String(c||'').trim()));
  const rawRow=r=>head.map((h,i)=>h&&String(r[i]??'').trim()?`${h}: ${r[i]}`:'').filter(Boolean).join(' | ')||r.join(' | ');
- const dateC=col('date'),workC=col('whatwork','workdone','work','activity','description');
+ const dateC=col('date'),workC=norm.findIndex(h=>['whatwork','workdone','work','activity','description'].includes(h)||h.includes('whatwork')||h.includes('workdone'));
  const att=impAttCol(head,norm);
  if(dateC>=0&&(workC>=0||col('usedmaterials','materials')>=0||att.idx>=0)){
   const manC=col('workerscount','workers','manpower','labour','labor'),stC=col('howsthework','status','workstatus'),
    areaC=col('sitearea','area','site','block','location'),matC=col('usedmaterials','materialsused','material','materials'),
    attC=att.idx,remC=col('remarks','remark','notes','note');
-  const entries=[],attendance=[];
+  const entries=[],attendance=[],workerDays={};
+  const wNamesC=(()=>{const i=norm.findIndex(h=>['workernames','workersnames','names','workerslist','presentworkers','teammembers'].includes(h)||h.includes('workernames'));return i})();
   for(const r of body){const date=impDate(r[dateC]);if(!date)continue;
    const work=String(r[workC]||'').trim(),area=areaC>=0?String(r[areaC]||'').trim():'',
     man=manC>=0?impNum(r[manC]):null,stRaw=stC>=0?String(r[stC]||'').trim():'';
@@ -144,8 +155,10 @@ function impMapTab(tab){
     manpower:man||0,remarks:[...extra,'Imported from '+tab.name,'Raw: '+rawRow(r)].join(' · '),
     entry_materials:mats.filter(m=>m.qty>0),raw:rawRow(r),tab:tab.name});
    if(attC>=0){const mark=impMark(r[attC]);
-    if(mark)attendance.push({att_date:date,mark,area})}}
-  return{kind:entries.length?'log':'attendance',name:tab.name,entries,attendance,headers:head,attSource:att.source}}
+    if(mark)attendance.push({att_date:date,mark,area});
+    const wl=impWorkerList(r[attC]);if(wl.length>1)workerDays[date]=wl}
+   if(wNamesC>=0){const wl=impWorkerList(r[wNamesC]);if(wl.length)workerDays[date]=wl}}
+  return{kind:entries.length?'log':'attendance',name:tab.name,entries,attendance,workerDays,headers:head,attSource:att.source}}
  const itemC=col('item','material','dbtypespec','name','description');
  const balC=col('balancestocknow','availablestock29dec','availablestock','stockleft','balance','stock','qty','quantity');
  if(itemC>=0&&balC>=0){
@@ -175,9 +188,9 @@ window.impPreview=async()=>{
  const out=document.querySelector('#impOut');out.innerHTML='<p class="meta">Reading…</p>';
  try{
   const tabs=await impLoadTabs(),mapped=tabs.map(impMapTab);
-  const entries=[],attendance=[],matMap=new Map(),rawTabs=[];let matDup=0;
+  const entries=[],attendance=[],matMap=new Map(),rawTabs=[],workerDays={};let matDup=0;
   for(const t of mapped){
-   if(t.kind==='log'||t.kind==='attendance'){entries.push(...t.entries);attendance.push(...t.attendance)}
+   if(t.kind==='log'||t.kind==='attendance'){entries.push(...t.entries);attendance.push(...t.attendance);Object.assign(workerDays,t.workerDays||{})}
    else if(t.kind==='stock')for(const m of t.materials){
     const k=m.name.toLowerCase();if(matMap.has(k)){matDup++;if(/copy/i.test(m.tab)&&!/copy/i.test(matMap.get(k).tab))continue}matMap.set(k,m)}
    else if(t.kind==='raw'&&t.rawRows.length)rawTabs.push(t)}
@@ -201,11 +214,12 @@ window.impPreview=async()=>{
   const materials=[...matMap.values()];
   const matNew=materials.filter(m=>!existingM.has(m.name.toLowerCase())).length;
   const usedCount=newEntries.reduce((s,e)=>s+e.entry_materials.length,0);
-  importPlan={entries:newEntries,attendance:newAtt,materials,rawTabs};
+  importPlan={entries:newEntries,attendance:newAtt,materials,rawTabs,workerDays};
   const dates=newEntries.map(e=>e.entry_date).sort();
   out.innerHTML=`<p class="line"><b>Preview</b> · Tabs: ${mapped.map(t=>impEsc(t.name)+' ('+t.kind+')').join(', ')}</p>
    <p class="meta">Work log: <b>${newEntries.length}</b> new${dates.length?` (${dates[0]} → ${dates[dates.length-1]})`:''}, ${dupE} duplicate skip · Used-material lines: <b>${usedCount}</b><br>
    Stock/materials: <b>${materials.length}</b> (${matNew} new, ${materials.length-matNew} balance update${matDup?`, ${matDup} same item vere tab-il — last tab value eduthu`:''})<br>
+   Worker days (Log): <b>${Object.keys(workerDays).length}</b> dates, ${Object.values(workerDays).flat().length} worker entries<br>
    Attendance: <b>${newAtt.length}</b> new, ${dupA} duplicate skip${mapped.some(t=>t.attSource)?' (source: '+mapped.filter(t=>t.attSource).map(t=>impEsc(t.attSource)).join(', ')+')':' — <b>own name/ID attendance column kandilla, workers count vechu mark cheythilla</b>'}<br>
    ${rawTabs.length?`Vere tabs (${rawTabs.map(t=>impEsc(t.name)+' '+t.rawRows.length+' rows').join(', ')}) raw notes aayi preserve cheyyum.<br>`:''}
    Full raw row ella entry remarks-ilum undaavum.</p>
@@ -221,6 +235,7 @@ window.impRun=async()=>{
    for(const e of importPlan.entries)g.entries.push({id:'guest-imp-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),...e});
    g.entries.sort((a,b)=>String(b.entry_date).localeCompare(String(a.entry_date)));
    for(const a of importPlan.attendance)if(!g.attendance[a.att_date])g.attendance[a.att_date]={mark:a.mark,note:a.area||'Imported'};
+   g.workerDays=g.workerDays||{};for(const[d,wl]of Object.entries(importPlan.workerDays||{}))g.workerDays[d]=wl;
    for(const m of importPlan.materials){const i=g.materials.findIndex(x=>x.name.toLowerCase()===m.name.toLowerCase());
     if(i>=0)g.materials[i]={...g.materials[i],...m};else g.materials.push(m)}
    for(const t of importPlan.rawTabs)g.rawImports.push({tab:t.name,headers:t.headers,rows:t.rawRows,imported:today()});
@@ -248,6 +263,15 @@ window.impRun=async()=>{
      headers:{Prefer:'resolution=ignore-duplicates,return=representation'},
      body:JSON.stringify({company_id:company.id,site_id:siteId,worker_id:me.id,att_date:a.att_date,
       area:a.area||'Imported',mark:a.mark,status:'approved'})});
+   for(const[d,wl]of Object.entries(importPlan.workerDays||{})){
+    const enc='[workers]'+wl.map(w=>`${w.name}|${w.id||''}|${w.mark}`).join('; ')+'[/workers]';
+    const ex=(data.entries||[]).find(e=>e.entry_date===d);
+    if(ex){if(!String(ex.remarks||'').includes('[workers]'))
+     await rest(`/daily_entries?id=eq.${ex.id}`,{method:'PATCH',body:JSON.stringify({remarks:enc+' · '+(ex.remarks||'')})})}
+    else await rest('/daily_entries',{method:'POST',body:JSON.stringify({company_id:company.id,site_id:siteId,worker_id:me.id,
+     entry_date:d,area:'',work_done:'Workers attendance',work_status:'Completed',
+     manpower:wl.filter(w=>!/supervisor/i.test(w.name)).length,remarks:enc,
+     approval:'approved',approved_by:me.id,approved_at:new Date().toISOString()})})}
    for(const t of importPlan.rawTabs){
     const chunks=[];let cur='';
     for(const r of t.rawRows){if((cur+'\n'+r).length>3500){chunks.push(cur);cur=''}cur+=(cur?'\n':'')+r}

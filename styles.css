@@ -614,3 +614,5 @@ body.dark .role-card.selected{background:linear-gradient(135deg,#7c3aed,#6d28ff)
 #designationView .chip-grid.dept-grid .opt-chip{min-height:30px}
 #designationView label{margin:9px 0 6px}
 #designationView input{min-height:42px;padding:9px 12px}
+.log-monthbar{display:flex;align-items:center;justify-content:space-between;margin:2px 0 6px}
+.log-monthbar b{font-size:15px}

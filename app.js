@@ -35,7 +35,7 @@ async function api(path,opts={},base='/rest/v1'){
  if(!SB||!ANON)throw new Error('Setup pending');
  const r=await fetch(SB+base+path,{...opts,headers:{apikey:ANON,Authorization:'Bearer '+(session?.access_token||ANON),'Content-Type':'application/json',...(opts.headers||{})}});
  const txt=await r.text();let body=null;try{body=txt?JSON.parse(txt):null}catch{body=txt}
- if(!r.ok)throw new Error(body?.message||body?.msg||body?.error_description||body?.error||('Error '+r.status));
+ if(!r.ok){const e=new Error(body?.message||body?.msg||body?.error_description||body?.error||('Error '+r.status));e.status=r.status;throw e}
  return body;
 }
 const rest=(p,o)=>api(p,o,'/rest/v1'),auth=(p,o)=>api(p,o,'/auth/v1');
@@ -43,13 +43,25 @@ function saveSession(s){session=s;if(s)localStorage.setItem('worklyra_session',J
 (function(){try{const hp=new URLSearchParams(location.hash.slice(1));if(hp.get('access_token')){saveSession({access_token:hp.get('access_token'),refresh_token:hp.get('refresh_token'),expires_in:hp.get('expires_in'),token_type:hp.get('token_type')});history.replaceState(null,'',location.pathname)}else if(hp.get('error_description'))setTimeout(()=>toast(hp.get('error_description')),300)}catch{}})();
 async function refreshSession(){
  if(!session?.refresh_token)return false;
- try{const s=await auth('/token?grant_type=refresh_token',{method:'POST',body:JSON.stringify({refresh_token:session.refresh_token})});saveSession(s);return true}catch{saveSession(null);return false}
+ try{const s=await auth('/token?grant_type=refresh_token',{method:'POST',body:JSON.stringify({refresh_token:session.refresh_token})});
+  if(s&&s.access_token){saveSession({...session,...s});return true}return false}
+ catch(e){/* Network/transient failure must NOT log the user out.
+   Only a real auth rejection (400/401 invalid grant) clears the session. */
+  if(e.status===400||e.status===401)saveSession(null);return false}
 }
+const setMode=m=>{try{m?localStorage.setItem('worklyra_mode',m):localStorage.removeItem('worklyra_mode')}catch{}};
+const getMode=()=>{try{return localStorage.getItem('worklyra_mode')}catch{return null}};
 async function ensureProfile(name,employeeId){
  const u=session.user;
- await rest('/profiles?on_conflict=id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=representation'},
+ const rows=await rest(`/profiles?id=eq.${u.id}&select=*`);
+ if(rows&&rows[0]){me=rows[0];
+  const patch={};if(name&&name!==me.full_name)patch.full_name=name;
+  if(employeeId&&employeeId!==me.employee_id)patch.employee_id=employeeId;
+  if(Object.keys(patch).length){await rest(`/profiles?id=eq.${u.id}`,{method:'PATCH',body:JSON.stringify(patch)});me={...me,...patch}}
+  return}
+ await rest('/profiles',{method:'POST',headers:{Prefer:'return=representation'},
   body:JSON.stringify({id:u.id,email:u.email||(u.phone?u.phone+'@phone.worklyra.local':u.id+'@worklyra.local'),full_name:name||u.user_metadata?.full_name||u.user_metadata?.name||(u.email?u.email.split('@')[0]:u.phone||'Member'),employee_id:employeeId||u.user_metadata?.employee_id||null})});
- const rows=await rest(`/profiles?id=eq.${u.id}&select=*`);me=rows[0];
+ const r2=await rest(`/profiles?id=eq.${u.id}&select=*`);me=r2[0];
 }
 async function loadMembership(){
  const rows=await rest(`/memberships?user_id=eq.${session.user.id}&select=*,companies(*)&order=created_at.asc`);
@@ -61,9 +73,9 @@ async function loadData(){
  const cid=company.id,q=`company_id=eq.${cid}`;
  const [sites,materials,entries,requirements,attendance,files,members]=await Promise.all([
   rest(`/sites?${q}&select=*&order=name`),rest(`/materials?${q}&select=*&order=name`),
-  rest(`/daily_entries?${q}&entry_date=gte.${addDays(today(),-35)}&select=*,entry_materials(*),entry_machines(*),profiles!daily_entries_worker_id_fkey(full_name,employee_id),sites(name)&order=entry_date.desc,created_at.desc&limit=500`),
+  rest(`/daily_entries?${q}&entry_date=gte.${addDays(today(),-370)}&select=*,entry_materials(*),entry_machines(*),profiles!daily_entries_worker_id_fkey(full_name,employee_id),sites(name)&order=entry_date.desc,created_at.desc&limit=2000`),
   rest(`/requirements?${q}&select=*,profiles!requirements_requested_by_fkey(full_name,employee_id),sites(name)&order=created_at.desc`),
-  rest(`/attendance?${q}&select=*,profiles!attendance_worker_id_fkey(full_name,employee_id),sites(name)&order=att_date.desc&limit=500`),
+  rest(`/attendance?${q}&select=*,profiles!attendance_worker_id_fkey(full_name,employee_id),sites(name)&order=att_date.desc&limit=2000`),
   rest(`/files?${q}&select=*,file_targets(*),sites(name)&order=created_at.desc`),
   rest(`/memberships?${q}&select=*,profiles!memberships_user_id_fkey(full_name,email,employee_id,job_role,trade,experience_years,work_knowledge,skills,tools_known,safety_knowledge,preferred_work)&order=created_at.asc`).catch(()=>rest(`/memberships?${q}&select=*,profiles!memberships_user_id_fkey(full_name,email,employee_id)&order=created_at.asc`))]);
  data={sites,materials,entries,requirements,attendance,files,members};
@@ -86,10 +98,10 @@ function loadGuestData(){
  data={sites:[{id:'guest-site',name:'My site'}],materials:[],requirements:[],files:[],
   members:[{id:'guest-m',user_id:me.id,role:'worker',status:'approved',profiles:{full_name:me.full_name,email:me.email,job_role:me.job_role,trade:me.trade}}],
   attendance:Object.entries(g.attendance||{}).map(([d,a])=>({id:'guest-a-'+d,worker_id:me.id,site_id:'guest-site',att_date:d,mark:a.mark,area:a.note||'',status:'approved',sites:{name:'My site'}})),
-  entries:(g.entries||[]).map(e=>({...e,worker_id:me.id,site_id:'guest-site',approval:'approved',profiles:{full_name:me.full_name},sites:{name:'My site'}}))};
+  entries:(g.entries||[]).map(e=>({...e,worker_id:me.id,site_id:'guest-site',approval:'approved',profiles:{full_name:me.full_name},sites:{name:'My site'}})),workerDays:g.workerDays||{}};
  currentPage='attendance';
 }
-function startGuest(){guestMode=true;rolePreview=null;localStorage.setItem('worklyra_guest_active','1');localStorage.setItem('worklyra_welcome_seen','1');loadGuestData();renderApp();show('appView');switchTab('attendance');toast('Attendance & log only · saved on this phone')}
+function startGuest(){guestMode=true;setMode('guest');rolePreview=null;localStorage.setItem('worklyra_guest_active','1');localStorage.setItem('worklyra_welcome_seen','1');loadGuestData();renderApp();show('appView');switchTab('attendance');toast('Attendance & log only · saved on this phone')}
 function exitGuest(){guestMode=false;localStorage.removeItem('worklyra_guest_active');me=company=membership=null;openDesignation()}
 function guestLogText(){
  const g=guestStore();
@@ -146,9 +158,15 @@ async function boot(){
  if(!session&&localStorage.getItem('worklyra_guest_active')==='1'){startGuest();return}
  if(PREVIEW){loadDemo();renderApp();show('appView');return}
  if(!SB||!ANON){$('#setupNotice').classList.remove('hidden');openDesignation();return}
- if(!session){localStorage.getItem('worklyra_welcome_seen')==='1'?openDesignation():show('welcomeView');return}
+ if(!session){
+  /* Returning user: never dump them back on designation.
+     Admin/team mode -> straight to Google access page; guest handled above. */
+  if(getMode()==='cloud'||localStorage.getItem('worklyra_welcome_seen')==='1'&&pendingFlow()?.role==='Company Admin'){
+   openAccess({role:'Company Admin'});return}
+  localStorage.getItem('worklyra_welcome_seen')==='1'?openDesignation():show('welcomeView');return}
  try{
-  const u=await auth('/user');session.user=u;saveSession(session);
+  if(session.expires_at&&session.expires_at*1000<Date.now()+60000)await refreshSession();
+  const u=await auth('/user');session.user=u;saveSession(session);setMode('cloud');localStorage.setItem('worklyra_welcome_seen','1');
   await ensureProfile();
   await loadMembership();
   const _pend=pendingFlow();
@@ -165,7 +183,10 @@ async function boot(){
    show('setupView');return;
   }
   await loadData();renderApp();show('appView');
- }catch(e){if(!_bootRetried&&await refreshSession()){_bootRetried=true;return boot()}toast('Load failed: '+e.message);show(session?'setupView':'designationView')}
+ }catch(e){if(!_bootRetried&&await refreshSession()){_bootRetried=true;return boot()}
+  toast('Load failed: '+e.message);
+  /* Session kept (network etc.): stay on a retry screen, not designation. */
+  if(session)show('setupView');else if(getMode()==='cloud')openAccess({role:'Company Admin'});else openDesignation()}
 }
 const _isNative=()=>!!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform());
 $('#googleLogin').onclick=async()=>{
@@ -201,7 +222,7 @@ async function redeemPasskey(shareId,passkey){
 $('#passkeyLogin').onclick=()=>redeemPasskey($('#passkeyCompany').value,$('#passkeyValue').value);
 $('#passkeyJoinForm').addEventListener('submit',async e=>{e.preventDefault();firstFlow={role:'Company Admin'};savePendingFlow(firstFlow);const f=new FormData(e.target);
  if(await redeemPasskey(String(f.get('shareId')||''),String(f.get('passkey')||'')))e.target.reset()});
-async function logout(){if(guestMode)return exitGuest();if(PREVIEW)return toast('Preview mode');try{await auth('/logout',{method:'POST'})}catch{}saveSession(null);me=company=membership=null;openDesignation()}
+async function logout(){if(guestMode)return exitGuest();if(PREVIEW)return toast('Preview mode');try{await auth('/logout',{method:'POST'})}catch{}saveSession(null);setMode(null);clearPendingFlow();me=company=membership=null;openDesignation()}
 $('#setupLogout').onclick=logout;$('#refreshSetup').onclick=boot;
 $('#createCompanyForm').addEventListener('submit',async e=>{
  e.preventDefault();const f=new FormData(e.target),btn=e.target.querySelector('button[type=submit],button.primary,button');
@@ -289,7 +310,7 @@ function entryCard(e){const mats=(e.entry_materials||[]).map(m=>`${esc(m.materia
  return `<article class="card compact"><div class="row between"><h3>${esc(e.block||'')} ${esc(e.area||'')}</h3><span class="pill ${e.approval}">${e.approval}</span></div>
  <p class="meta">${e.entry_date} · ${esc(e.profiles?.full_name||'')}${e.profiles?.employee_id?' · ID '+esc(e.profiles.employee_id):''} · ${esc(e.work_status)} · Manpower ${e.manpower}</p>
  <p class="work">${esc(e.work_done)}</p>
- ${mats?`<p class="meta">${mats}</p>`:''}${macs?`<p class="meta">${macs}</p>`:''}${e.remarks?`<p class="meta">${esc(e.remarks)}</p>`:''}
+ ${mats?`<p class="meta">${mats}</p>`:''}${macs?`<p class="meta">${macs}</p>`:''}${stripWorkerNames(e.remarks)?`<p class="meta">${esc(stripWorkerNames(e.remarks))}</p>`:''}
  ${canEditLog()?`<div class="row">${e.approval==='pending'?`<button class="primary small-btn" onclick="decideEntry('${e.id}','approved')">Approve & deduct</button><button class="danger small-btn" onclick="decideEntry('${e.id}','rejected')">Reject</button>`:''}<button class="small-btn" onclick="editEntry('${e.id}')"><img class="ic" src="icons/pencil.svg" alt="">Edit</button></div>`:''}</article>`}
 function statusStrip(){return data.sites.map(site=>{const es=data.entries.filter(e=>e.site_id===site.id&&e.approval==='approved');
  const done=es.filter(e=>e.work_status==='Completed').length,pct=es.length?Math.round(done/es.length*100):0;
@@ -303,6 +324,30 @@ window.editEntry=async id=>{if(!canEditLog())return toast('Edit Admin only');con
  const work=prompt('Work done',e.work_done);if(work==null)return;
  const status=prompt('Status: Pending / Ongoing / Completed / Blocked',e.work_status||'Ongoing');if(status==null)return;
  try{await rest(`/daily_entries?id=eq.${id}`,{method:'PATCH',body:JSON.stringify({work_done:work,work_status:status})});toast('Log updated');reload('log')}catch(err){toast(err.message)}};
+/* Workers who worked on a date (present/half only — absent never shown in Log).
+   Sources: attendance records + imported worker names encoded in entry remarks
+   + guest workerDays. Self/Admin excluded from worker count. */
+function parseWorkerNames(remarks){
+ const m=String(remarks||'').match(/\[workers\]([\s\S]*?)\[\/workers\]/);if(!m)return[];
+ return m[1].split(';').map(x=>x.trim()).filter(Boolean).map(x=>{
+  const[name,id,mark]=x.split('|');return{name:(name||'').trim(),id:(id||'').trim(),mark:(mark||'present').trim()}})
+  .filter(w=>w.name&&w.mark!=='absent')}
+const stripWorkerNames=r=>String(r||'').replace(/\[workers\][\s\S]*?\[\/workers\]\s*·?\s*/,'').trim();
+function workersOn(ds){
+ const map=new Map();
+ const add=(name,id,mark)=>{if(!name||mark==='absent')return;
+  if(id&&me.employee_id&&String(id)===String(me.employee_id))return;
+  if(!id&&name.toLowerCase()===String(me.full_name||'').toLowerCase())return;
+  const k=(id||name).toLowerCase();if(!map.has(k))map.set(k,{name,id:id||'',mark:mark||'present'})};
+ for(const a of data.attendance||[])if(a.att_date===ds&&a.worker_id!==me.id)
+  add(a.profiles?.full_name||memberName(a.worker_id),a.profiles?.employee_id||memberEmp(a.worker_id),a.mark);
+ for(const e of data.entries||[])if(e.entry_date===ds)
+  for(const w of parseWorkerNames(e.remarks))add(w.name,w.id,w.mark);
+ for(const w of(data.workerDays?.[ds]||[]))add(w.name,w.id,w.mark);
+ return[...map.values()]}
+const workerCount=ds=>workersOn(ds).filter(w=>!/supervisor/i.test(w.name)).length;
+window.moveLogMonth=n=>{const d=new Date(logDate+'T00:00:00');d.setMonth(d.getMonth()+n,1);
+ const ds=fmtDate(d.getFullYear(),d.getMonth(),1);if(ds<=today()){logDate=ds===fmtDate(new Date().getFullYear(),new Date().getMonth(),1)?today():ds;renderLog()}};
 function renderLog(){
  if(!canViewLog()){$('#tab-log').innerHTML=`<div class="page-head"><h3><img class="ic" src="icons/clipboard-list.svg" alt="">Log</h3></div>
   <div class="card compact"><h3><img class="ic" src="icons/lock.svg" alt="">No log permission</h3>
@@ -311,10 +356,13 @@ function renderLog(){
  const rows=visible.filter(e=>e.entry_date===logDate);
  const pend=visible.filter(e=>e.approval==='pending').length;
  const manpower=rows.reduce((a,e)=>a+Number(e.manpower||0),0);
- const minDate=addDays(today(),-35);
- const hist=[];for(let i=30;i>=0;i--){const ds=addDays(today(),-i);
-  const c=visible.filter(e=>e.entry_date===ds).length;
-  hist.push(`<button type="button" class="hist-day${ds===logDate?' active':''}${c?' has':''}" onclick="setLogDate('${ds}')" aria-label="${logDayLabel(ds)}"><span>${new Date(ds+'T00:00:00').getDate()}</span><i>${c||''}</i></button>`)}
+ const minDate=addDays(today(),-370);
+ const _ld=new Date(logDate+'T00:00:00'),_dim=new Date(_ld.getFullYear(),_ld.getMonth()+1,0).getDate();
+ const hist=[];for(let d=1;d<=_dim;d++){const ds=fmtDate(_ld.getFullYear(),_ld.getMonth(),d);
+  const c=isSuper()?workerCount(ds):visible.filter(e=>e.entry_date===ds).length;
+  hist.push(`<button type="button" class="hist-day${ds===logDate?' active':''}${c?' has':''}" ${ds>today()?'disabled':''} onclick="setLogDate('${ds}')" aria-label="${logDayLabel(ds)}"><span>${d}</span><i>${c||''}</i></button>`)}
+ const dayWorkers=isSuper()?workersOn(logDate):[];
+ const ownAtt=data.attendance.find(a=>a.worker_id===me.id&&a.att_date===logDate);
  $('#tab-log').innerHTML=`<div class="page-head"><h3><img class="ic" src="icons/clipboard-list.svg" alt="">Log</h3>
  <span class="meta">${canEditLog()?'Admin · edit':isSuper()?'Team · view only':'My log only'}${pend?' · '+pend+' pending':''}</span>
  ${isAdmin()?`<div class="chip-grid dept-grid">${['All',...DEPARTMENTS].map(d=>`<button type="button" class="opt-chip${deptFilter===d?' selected':''}" onclick="setDeptFilter('${d}')">${d}</button>`).join('')}</div>`:`<span class="pill">${myDept()} department</span>`}
@@ -322,8 +370,10 @@ function renderLog(){
  <div class="log-datebar"><button type="button" class="cal-nav" onclick="moveLogDay(-1)" aria-label="Previous day">‹</button>
  <label class="log-date"><span>${logDayLabel(logDate)}</span><input type="date" value="${logDate}" min="${minDate}" max="${today()}" onchange="setLogDate(this.value)" aria-label="Select log date"></label>
  <button type="button" class="cal-nav" onclick="moveLogDay(1)" aria-label="Next day" ${logDate>=today()?'disabled':''}>›</button></div>
- <div class="hist-strip" aria-label="Last 31 days log history">${hist.join('')}</div>
- <div class="log-summary"><span><b>${rows.length}</b> entries</span><span><b>${manpower}</b> manpower</span><span><b>${rows.filter(e=>e.approval==='approved').length}</b> approved</span><span><b>${rows.filter(e=>e.approval==='pending').length}</b> pending</span></div>
+ <div class="log-monthbar"><button type="button" class="cal-nav" onclick="moveLogMonth(-1)" aria-label="Previous month">‹</button><b>${_ld.toLocaleDateString('en-IN',{month:'long',year:'numeric'})}</b><button type="button" class="cal-nav" onclick="moveLogMonth(1)" aria-label="Next month" ${_ld.getFullYear()===new Date().getFullYear()&&_ld.getMonth()>=new Date().getMonth()?'disabled':''}>›</button></div>
+ <div class="hist-strip" aria-label="Dates 1 to ${_dim}">${hist.join('')}</div>
+ <div class="log-summary"><span><b>${rows.length}</b> entries</span>${isSuper()?`<span><b>${dayWorkers.filter(w=>!/supervisor/i.test(w.name)).length||manpower}</b> workers worked</span>`:`<span><b>${ownAtt?ownAtt.mark:'—'}</b> my attendance</span>`}<span><b>${rows.filter(e=>e.approval==='approved').length}</b> approved</span><span><b>${rows.filter(e=>e.approval==='pending').length}</b> pending</span></div>
+ ${isSuper()&&dayWorkers.length?`<div class="card compact"><h3>Workers worked · ${logDayLabel(logDate)}</h3>${dayWorkers.map(w=>`<p class="line"><b>${esc(w.name)}</b>${w.id?' · ID '+esc(w.id):''}${w.mark==='half'?' · half day':''}</p>`).join('')}</div>`:''}
  ${rows.length?rows.map(entryCard).join(''):'<div class="card muted">No log for this date. Select another date.</div>'}`;
  requestAnimationFrame(()=>$('.hist-day.active')?.scrollIntoView({inline:'center',block:'nearest'}))}
 window.decideEntry=async(id,decision)=>{try{
@@ -855,7 +905,7 @@ $('#entryForm').addEventListener('submit',async e=>{e.preventDefault();const f=n
   for(const item of needs)await rest('/requirements',{method:'POST',body:JSON.stringify({company_id:company.id,site_id:f.get('site'),requested_by:me.id,entry_id:entry.id,item,qty:$('#needQty').value.trim(),note:`From ${entryState.trade} daily entry`,status:'pending'})});
   $('#entryDialog').close();toast('Entry submitted for admin approval');reload('log');
  }catch(err){toast(err.message)}});
-if('serviceWorker' in navigator&&location.protocol.startsWith('http')){let refreshing=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(refreshing||sessionStorage.getItem('worklyra_sw36'))return;refreshing=true;sessionStorage.setItem('worklyra_sw36','1');location.reload()});navigator.serviceWorker.register('sw.js?v=36',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{})}
+if('serviceWorker' in navigator&&location.protocol.startsWith('http')){let refreshing=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(refreshing||sessionStorage.getItem('worklyra_sw42'))return;refreshing=true;sessionStorage.setItem('worklyra_sw42','1');location.reload()});navigator.serviceWorker.register('sw.js?v=42',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{})}
 
 /* Role Preview: sample data only, writes blocked, exit restores Admin */
 window.startRolePreview=label=>{
