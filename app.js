@@ -277,18 +277,7 @@ function switchTab(name){if(guestMode&&!visiblePages().includes(name))name='atte
  const pg=$('#tab-'+name);if(pg){pg.scrollTop=0;pg.scrollLeft=0}}
 window.switchTab=switchTab;
 $('#bottomNav').addEventListener('click',e=>{const b=e.target.closest('[data-nav]');if(b)switchTab(b.dataset.nav)});
-function slideBy(d){const pages=visiblePages();const i=pages.indexOf(currentPage)+d;if(i>=0&&i<pages.length)switchTab(pages[i])}
-/* Swipe / drag only — no slide buttons. Vertical scroll stays native (touch-action:pan-y). */
-(()=>{const el=$('#slides'),track=$('#slidesTrack');let x0=null,y0=0,dx=0,drag=false,swiped=false,raf=0;
- el.addEventListener('pointerdown',e=>{if(e.target.matches('input,select,textarea'))return;x0=e.clientX;y0=e.clientY;dx=0;drag=false;swiped=false});
- el.addEventListener('pointermove',e=>{if(x0==null)return;dx=e.clientX-x0;const dy=e.clientY-y0;
-  if(!drag&&Math.abs(dx)>12&&Math.abs(dx)>Math.abs(dy)*1.3){drag=true;track.style.transition='none'}
-  if(drag&&!raf){raf=requestAnimationFrame(()=>{raf=0;const i=PAGES.indexOf(currentPage);const edge=(i===0&&dx>0)||(i===PAGES.length-1&&dx<0);setTrack(edge?dx*.32:dx)})}});
- const end=()=>{if(x0==null)return;const wasDrag=drag,dist=dx;x0=null;drag=false;dx=0;
-  if(wasDrag&&Math.abs(dist)>52){swiped=true;slideBy(dist<0?1:-1)}else if(wasDrag)switchTab(currentPage)};
- el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end);
- el.addEventListener('click',e=>{if(swiped){e.preventDefault();e.stopPropagation();swiped=false}},true);
-})();
+/* Page change: bottom buttons only — swipe/drag navigation disabled (accidental slides). */
 /* Attendance calendar */
 const fmtDate=(y,m,d)=>`${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
 function renderAttendance(){
