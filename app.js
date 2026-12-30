@@ -456,6 +456,7 @@ function renderSettings(){
    <div class="setting-row"><span>Export / share log</span><button class="small-btn primary" onclick="guestExport()">Share</button></div>
    <div class="setting-row"><span>Dark mode</span><button class="small-btn ${dark?'primary':''}" onclick="toggleTheme()">${dark?'On':'Off'}</button></div>
    <div class="setting-row"><span>Clear guest data</span><button class="small-btn danger" onclick="guestClear()">Clear</button></div></div>
+  ${typeof exportHtml==='function'?exportHtml():''}
   ${typeof importHtml==='function'?importHtml():''}
   ${IOS_INSTALL_HTML}
   <button class="big" onclick="exitGuest()">Switch role / mode</button>
@@ -475,6 +476,7 @@ function renderSettings(){
   <label>Department<select id="previewDept">${DEPARTMENTS.map(d=>`<option ${d==='Electrical'?'selected':''}>${d}</option>`).join('')}</select></label></div>`:''}
  ${assessmentHtml()}
  ${adminHtml()}
+ ${typeof exportHtml==='function'?exportHtml():''}
  ${typeof importHtml==='function'?importHtml():''}
  ${IOS_INSTALL_HTML}
  <button class="big" onclick="switchRoleMode()">Switch role / mode</button>

@@ -260,3 +260,123 @@ window.impRun=async()=>{
    await loadData();rendered.clear();renderApp();switchTab('settings')}
   importPlan=null;
  }catch(e){if(btn)btn.disabled=false;out.innerHTML+=`<p class="meta" style="color:#b42318">${impEsc(e.message)}</p>`}};
+
+/* ---- Full export: XLSX (tab per section) / CSV (sections) ----
+   Guest: own phone data. Cloud: Company Admin only, fetches ALL rows
+   (not just the 35-day screen window). Files = metadata only. */
+window.exportHtml=function(){
+ if(typeof rolePreview!=='undefined'&&rolePreview)return'';
+ const cloud=typeof guestMode!=='undefined'&&!guestMode;
+ if(cloud&&!(typeof isAdmin==='function'&&isAdmin()))return'';
+ return `<div class="card compact"><h3>Export full details</h3>
+ <p class="meta">Attendance, work log, used materials, stock, requirements, files (details only), members — ellaam oru sheet-il. ${cloud?'Company cloud full data.':'Phone-ile guest data.'}</p>
+ <div class="row wrap"><button class="primary small-btn" onclick="expRun('xlsx')">Export XLSX</button>
+ <button class="small-btn" onclick="expRun('csv')">Export CSV</button></div>
+ <div id="expOut"></div></div>`};
+const expCell=v=>v===null||v===undefined?'':Array.isArray(v)?v.join(', '):typeof v==='object'?JSON.stringify(v):String(v);
+async function expCollect(){
+ if(guestMode){const g=guestStore();
+  return{label:(g.name||'Guest')+' (Guest)',
+   attendance:Object.entries(g.attendance||{}).sort().map(([d,a])=>({att_date:d,mark:a.mark,area:a.note||'',status:'approved',profiles:{full_name:g.name||'Guest'},sites:{name:'My site'}})),
+   entries:(g.entries||[]).map(e=>({...e,profiles:{full_name:g.name||'Guest'},sites:{name:'My site'}})),
+   materials:g.materials||[],requirements:[],files:[],
+   members:[{role:'Guest',status:'approved',profiles:{full_name:g.name||'Guest',job_role:g.role||'Guest',trade:g.dept||'General'}}],
+   raw:g.rawImports||[]}}
+ if(!isAdmin())throw new Error('Company Admin login venam');
+ const q=`company_id=eq.${company.id}`;
+ const [entries,attendance,materials,requirements,files,members]=await Promise.all([
+  rest(`/daily_entries?${q}&select=*,entry_materials(*),entry_machines(*),profiles!daily_entries_worker_id_fkey(full_name,employee_id),sites(name)&order=entry_date.asc,created_at.asc&limit=5000`),
+  rest(`/attendance?${q}&select=*,profiles!attendance_worker_id_fkey(full_name,employee_id),sites(name)&order=att_date.asc&limit=5000`),
+  rest(`/materials?${q}&select=*,sites(name)&order=name`),
+  rest(`/requirements?${q}&select=*,profiles!requirements_requested_by_fkey(full_name,employee_id),sites(name)&order=created_at.asc`),
+  rest(`/files?${q}&select=*,file_targets(*),sites(name)&order=created_at.asc`),
+  rest(`/memberships?${q}&select=*,profiles!memberships_user_id_fkey(full_name,email,employee_id,job_role,trade,experience_years,work_knowledge,skills,tools_known,safety_knowledge,preferred_work)&order=created_at.asc`).catch(()=>data.members||[])]);
+ return{label:company.name||'Worklyra',entries,attendance,materials,requirements,files,members,raw:[]}}
+function expSheets(d){
+ const nm=o=>o?.profiles?.full_name||'',eid=o=>o?.profiles?.employee_id||o?.employee_id||'',site=o=>o?.sites?.name||'';
+ const used=[];for(const e of d.entries)for(const m of(e.entry_materials||[]))
+  used.push([e.entry_date,site(e),e.area||'',nm(e),eid(e),m.material_name,m.qty,m.unit,e.work_done]);
+ const sheets=[
+ ['Attendance',['Date','Name','Employee ID','Site','Mark','Area / Note','In','Out','Status'],
+  d.attendance.map(a=>[a.att_date,nm(a),eid(a),site(a),a.mark,a.area||'',a.in_time||'',a.out_time||'',a.status||''])],
+ ['Work Log',['Date','Site','Block','Area','Name','Employee ID','What work','Status','Manpower','Used materials','Machines / Tools','Remarks','Approval'],
+  d.entries.map(e=>[e.entry_date,site(e),e.block||'',e.area||'',nm(e),eid(e),e.work_done,e.work_status,e.manpower??'',
+   (e.entry_materials||[]).map(m=>`${m.material_name} ${m.qty} ${m.unit}`).join('; '),
+   (e.entry_machines||[]).map(m=>m.machine_name).join('; '),e.remarks||'',e.approval||''])],
+ ['Used Materials',['Date','Site','Area','Name','Employee ID','Material','Qty','Unit','Work'],used],
+ ['Stock',['Material','Site','Unit','Balance','Low below'],
+  d.materials.map(m=>[m.name,site(m),m.unit,m.balance,m.low_threshold??''])],
+ ['Requirements',['Date','Site','Item','Qty','Note','Requested by','Employee ID','Status'],
+  d.requirements.map(r=>[String(r.created_at||'').slice(0,10),site(r),r.item,r.qty||'',r.note||'',nm(r),eid(r),r.status||''])],
+ ['Files',['Title','File name','Category','Site','Size (bytes)','Uploaded by','Uploaded','Expires','Status','Downloaded','Pending'],
+  d.files.map(f=>{const t=f.file_targets||[];
+   return[f.title,f.file_name,f.category,site(f),f.size_bytes??'',memberName(f.uploaded_by)||'',String(f.created_at||'').slice(0,16).replace('T',' '),
+    String(f.expires_at||'').slice(0,16).replace('T',' '),f.status,
+    t.filter(x=>x.downloaded_at).map(x=>memberName(x.user_id)||x.user_id).join('; '),
+    t.filter(x=>!x.downloaded_at).map(x=>memberName(x.user_id)||x.user_id).join('; ')]})],
+ ['Members',['Name','Employee ID','Email','Role','Designation','Department','Status','Experience','Work knowledge','Skills','Tools known','Safety knowledge','Preferred work'],
+  d.members.map(m=>[nm(m),eid(m),m.profiles?.email||'',m.role||'',m.job_role||m.profiles?.job_role||'',m.profiles?.trade||'',m.status||'',
+   m.profiles?.experience_years||'',m.profiles?.work_knowledge||'',expCell(m.profiles?.skills),expCell(m.profiles?.tools_known),
+   m.profiles?.safety_knowledge||'',m.profiles?.preferred_work||''])]];
+ if(d.raw?.length)sheets.push(['Raw Imports',['Tab','Row'],
+  d.raw.flatMap(t=>(t.rows||[]).map(r=>[t.tab,r]))]);
+ return sheets}
+const expCsvCell=v=>{const s=expCell(v);return/[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
+function expCsv(sheets){return sheets.map(([name,head,rows])=>
+ [name,head.map(expCsvCell).join(','),...rows.map(r=>r.map(expCsvCell).join(','))].join('\n')).join('\n\n')+'\n'}
+/* Minimal XLSX writer: stored (uncompressed) zip + inline strings. */
+const expCrcTable=(()=>{const t=[];for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+function expCrc32(bytes){let c=0xFFFFFFFF;for(const b of bytes)c=expCrcTable[(c^b)&0xFF]^(c>>>8);return(c^0xFFFFFFFF)>>>0}
+function expZip(files){
+ const enc=new TextEncoder(),chunks=[],central=[];let offset=0;
+ for(const[name,text]of files){const data=enc.encode(text),nameB=enc.encode(name),crc=expCrc32(data);
+  const lh=new DataView(new ArrayBuffer(30));
+  lh.setUint32(0,0x04034b50,true);lh.setUint16(4,20,true);lh.setUint16(8,0,true);
+  lh.setUint32(14,crc,true);lh.setUint32(18,data.length,true);lh.setUint32(22,data.length,true);
+  lh.setUint16(26,nameB.length,true);
+  chunks.push(new Uint8Array(lh.buffer),nameB,data);
+  const ch=new DataView(new ArrayBuffer(46));
+  ch.setUint32(0,0x02014b50,true);ch.setUint16(4,20,true);ch.setUint16(6,20,true);
+  ch.setUint32(16,crc,true);ch.setUint32(20,data.length,true);ch.setUint32(24,data.length,true);
+  ch.setUint16(28,nameB.length,true);ch.setUint32(42,offset,true);
+  central.push(new Uint8Array(ch.buffer),nameB);
+  offset+=30+nameB.length+data.length}
+ const cdSize=central.reduce((s,c)=>s+c.length,0);
+ const end=new DataView(new ArrayBuffer(22));
+ end.setUint32(0,0x06054b50,true);end.setUint16(8,files.length,true);end.setUint16(10,files.length,true);
+ end.setUint32(12,cdSize,true);end.setUint32(16,offset,true);
+ return new Blob([...chunks,...central,new Uint8Array(end.buffer)],
+  {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}
+const expXml=s=>expCell(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+function expCol(i){let s='';i++;while(i>0){const m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=(i-m-1)/26}return s}
+function expXlsx(sheets){
+ const files=[['[Content_Types].xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'+
+  sheets.map((_,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')+'</Types>'],
+ ['_rels/.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+ ['xl/workbook.xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'+
+  sheets.map(([name],i)=>`<sheet name="${expXml(name.slice(0,31))}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')+'</sheets></workbook>'],
+ ['xl/_rels/workbook.xml.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+
+  sheets.map((_,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')+'</Relationships>']];
+ sheets.forEach(([,head,rows],si)=>{
+  const all=[head,...rows];
+  files.push([`xl/worksheets/sheet${si+1}.xml`,
+   '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'+
+   all.map((r,ri)=>`<row r="${ri+1}">`+r.map((v,ci)=>{
+     const s=expCell(v);if(s==='')return'';
+     return/^-?\d+(\.\d+)?$/.test(s)?`<c r="${expCol(ci)}${ri+1}"><v>${s}</v></c>`
+      :`<c r="${expCol(ci)}${ri+1}" t="inlineStr"><is><t xml:space="preserve">${expXml(s)}</t></is></c>`}).join('')+'</row>').join('')+
+   '</sheetData></worksheet>'])});
+ return expZip(files)}
+window.expRun=async fmt=>{
+ const out=document.querySelector('#expOut');if(out)out.innerHTML='<p class="meta">Export ready aakkunnundu…</p>';
+ try{const d=await expCollect(),sheets=expSheets(d);
+  const blob=fmt==='xlsx'?expXlsx(sheets):new Blob(['\ufeff'+expCsv(sheets)],{type:'text/csv'});
+  const name=`worklyra-export-${today()}.${fmt}`;
+  const file=new File([blob],name,{type:blob.type});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'Worklyra export'})}
+  else{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();
+   setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+  const counts=sheets.map(([n,,r])=>`${n} ${r.length}`).join(' · ');
+  if(out)out.innerHTML=`<p class="meta">Export ready: ${impEsc(counts)}</p>`;
+  toast('Export ready')}
+ catch(e){if(out)out.innerHTML=`<p class="meta" style="color:#b42318">${impEsc(e.message)}</p>`}};
