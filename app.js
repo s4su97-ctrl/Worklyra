@@ -50,7 +50,10 @@ async function api(path,opts={},base='/rest/v1'){
 const rest=(p,o)=>api(p,o,'/rest/v1'),auth=(p,o)=>api(p,o,'/auth/v1');
 function saveSession(s){session=s;if(s)localStorage.setItem('worklyra_session',JSON.stringify(s));else localStorage.removeItem('worklyra_session')}
 (function(){try{const hp=new URLSearchParams(location.hash.slice(1));if(hp.get('access_token')){const exp=Number(hp.get('expires_in')||3600);saveSession({access_token:hp.get('access_token'),refresh_token:hp.get('refresh_token'),expires_in:exp,expires_at:Math.floor(Date.now()/1000)+exp,token_type:hp.get('token_type'),provider_token:hp.get('provider_token')||undefined,provider_refresh_token:hp.get('provider_refresh_token')||undefined});
- if(hp.get('provider_token'))try{localStorage.setItem('worklyra_google_sheets_token',JSON.stringify({token:hp.get('provider_token'),exp:Date.now()+exp*1000}))}catch{}
+ if(hp.get('provider_token'))try{const sc=JSON.parse(localStorage.getItem('worklyra_sheet_sync_v1')||'{}');
+  /* Only a Sheet-sync reconnect redirect may store a Sheets token;
+     normal login provider_token has no spreadsheets scope. */
+  if(sc.pending)localStorage.setItem('worklyra_google_sheets_token',JSON.stringify({token:hp.get('provider_token'),exp:Date.now()+exp*1000,scope:'https://www.googleapis.com/auth/spreadsheets'}))}catch{}
  history.replaceState(null,'',location.pathname+location.search)}else if(hp.get('error_description'))setTimeout(()=>toast(hp.get('error_description')),300)}catch{}})();
 async function refreshSession(){
  if(!session?.refresh_token)return false;

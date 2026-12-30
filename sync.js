@@ -11,10 +11,18 @@ function syncSave(c){localStorage.setItem(SYNC_KEY,JSON.stringify(c))}
 const syncEsc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const syncId=v=>{const m=String(v||'').match(/spreadsheets\/d\/([\w-]+)/);return m?m[1]:String(v||'').trim()};
 const SYNC_TOKEN_KEY='worklyra_google_sheets_token';
-function syncToken(){try{const t=JSON.parse(localStorage.getItem(SYNC_TOKEN_KEY));if(t&&t.token&&t.exp>Date.now()+60000)return t.token}catch{}
- return (typeof session!=='undefined'&&session&&session.provider_token)||null}
-function syncSaveToken(token,expiresIn){try{localStorage.setItem(SYNC_TOKEN_KEY,JSON.stringify({token,exp:Date.now()+Number(expiresIn||3600)*1000}))}catch{}
- if(typeof session!=='undefined'&&session){session.provider_token=token;try{localStorage.setItem('worklyra_session',JSON.stringify(session))}catch{}}}
+const SYNC_SCOPE='https://www.googleapis.com/auth/spreadsheets';
+function syncClearToken(){try{localStorage.removeItem(SYNC_TOKEN_KEY)}catch{}
+ if(typeof session!=='undefined'&&session&&session.provider_token){delete session.provider_token;
+  try{localStorage.setItem('worklyra_session',JSON.stringify(session))}catch{}}}
+function syncToken(){try{const t=JSON.parse(localStorage.getItem(SYNC_TOKEN_KEY));
+  /* Only a token granted for Sheets sync counts. Normal Google login
+     provider_token has no spreadsheets scope and must NOT show Connected. */
+  if(t&&t.token&&t.exp>Date.now()+60000&&String(t.scope||'').includes('auth/spreadsheets'))return t.token;
+  if(t)syncClearToken()}catch{}
+ return null}
+function syncSaveToken(token,expiresIn,scope){try{localStorage.setItem(SYNC_TOKEN_KEY,
+  JSON.stringify({token,exp:Date.now()+Number(expiresIn||3600)*1000,scope:scope||SYNC_SCOPE}))}catch{}}
 const syncHash=s=>{let h=5381;for(let i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))>>>0;return String(h)};
 window.syncHtml=function(){
  if(typeof guestMode!=='undefined'&&guestMode)return'';
@@ -34,9 +42,10 @@ window.syncHtml=function(){
 window.syncToggleAuto=()=>{const c=syncCfg();c.auto=!c.auto;c.link=document.querySelector('#syncLink')?.value||c.link;syncSave(c);renderSettings();if(c.auto)syncNow(false)};
 window.syncConnect=()=>{
  const link=document.querySelector('#syncLink')?.value||SYNC_DEFAULT;
+ syncClearToken(); /* reconnect always drops the old/bad token first */
  const c=syncCfg();c.link=link;c.pending=true;c.lastStatus='Google permission open aavunnu…';syncSave(c);
  const st=document.querySelector('#syncStatus');if(st)st.textContent=c.lastStatus;
- const done=tok=>{syncSaveToken(tok.access_token,tok.expires_in);
+ const done=tok=>{syncSaveToken(tok.access_token,tok.expires_in,tok.scope);
   const cc=syncCfg();cc.pending=false;cc.lastStatus='Connected ✓ Sync cheyyunnu…';syncSave(cc);
   if(typeof renderSettings==='function')renderSettings();
   if(typeof toast==='function')toast('Google Sheet connected ✓');
@@ -50,9 +59,12 @@ window.syncConnect=()=>{
  const start=()=>{try{
    const client=google.accounts.oauth2.initTokenClient({
     client_id:'446473177137-qlmrpail6bh3ne8i77m517chh1viquda.apps.googleusercontent.com',
-    scope:'https://www.googleapis.com/auth/spreadsheets',
-    callback:r=>{if(r&&r.access_token)done(r);
-     else if(typeof toast==='function')toast('Google permission kittiyilla — veendum try cheyyu')},
+    scope:SYNC_SCOPE,
+    callback:r=>{if(r&&r.access_token&&String(r.scope||SYNC_SCOPE).includes('auth/spreadsheets'))done(r);
+     else{syncClearToken();const cc=syncCfg();cc.pending=false;
+      cc.lastStatus='Sheets permission kittiyilla — Reconnect cheythu permission allow cheyyu';syncSave(cc);
+      if(typeof renderSettings==='function')renderSettings();
+      if(typeof toast==='function')toast('Sheets permission allow cheyyanam')}},
     error_callback:e=>{if(e&&e.type==='popup_closed'){if(typeof toast==='function')toast('Google permission close aayi — veendum tap cheyyu')}else fallback()}});
    client.requestAccessToken({prompt:'consent'});
   }catch(e){fallback()}};
@@ -65,8 +77,16 @@ async function sheetsApi(path,opts={}){
  const r=await fetch('https://sheets.googleapis.com/v4/spreadsheets/'+path,
   {...opts,headers:{Authorization:'Bearer '+tok,'Content-Type':'application/json',...(opts.headers||{})}});
  const txt=await r.text();let body=null;try{body=txt?JSON.parse(txt):null}catch{body=txt}
- if(!r.ok){const e=new Error(body?.error?.message||('Sheets error '+r.status));
-  if(r.status===401||r.status===403){try{localStorage.removeItem(SYNC_TOKEN_KEY)}catch{}e.message='Google Sheets access expired / permission illa — Reconnect Google tap cheyyu'}
+ if(!r.ok){const detail=body?.error?.message||('Sheets error '+r.status);
+  const reason=JSON.stringify(body?.error?.details||[])+' '+(body?.error?.status||'');
+  const e=new Error(detail);e.status=r.status;
+  if(/SERVICE_DISABLED|has not been used|is disabled/i.test(reason+' '+detail))
+   e.message='Google Sheets API enable cheythittilla — Google Cloud project worklyra-il Sheets API enable cheyyanam. ('+detail+')';
+  else if(r.status===401||/ACCESS_TOKEN_SCOPE_INSUFFICIENT|insufficient.*scope/i.test(reason+' '+detail)){
+   syncClearToken();
+   e.message='Sheets permission illa/expired — Reconnect Google tap cheythu permission allow cheyyu. ('+detail+')'}
+  else if(r.status===403)
+   e.message='Sheet access permission illa — ee Google account-inu sheet edit permission undo ennu nokku. ('+detail+')';
   throw e}
  return body}
 const qTab=t=>"'"+String(t).replace(/'/g,"''")+"'";
