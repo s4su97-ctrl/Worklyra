@@ -947,7 +947,7 @@ function renderSmartMaterial(){
 }
 const STD_MATERIALS={
  Electrical:['4-way SPN DB|Nos','6-way SPN DB|Nos','12-way SPN DB|Nos','4-way TPN DB|Nos','6-way TPN DB|Nos','8-way TPN DB|Nos','12-way TPN DB|Nos','Ceiling Rose|Nos','Ceiling Fan|Nos','Exhaust Fan|Nos','Tube Light 10W|Nos','Tube Light 20W|Nos','Tube Light 40W|Nos','LED Bulb 9W|Nos','LED Panel Light 12W|Nos','LED Panel Light 18W|Nos','1.0 Sq.mm Wire|Mtr','1.5 Sq.mm Wire|Mtr','2.5 Sq.mm Wire|Mtr','4 Sq.mm Wire|Mtr','6 Sq.mm Wire|Mtr','XLPE Armoured Cable|Mtr','1-way Switch 6A|Nos','1-way Switch 10A|Nos','1-way Switch 16A|Nos','2-way Switch 6A|Nos','2-way Switch 10A|Nos','6A Socket|Nos','16A Socket|Nos','6/16A Socket|Nos','Bell Push|Nos','1 Module Plate|Nos','2 Module Plate|Nos','3 Module Plate|Nos','4 Module Plate|Nos','6 Module Plate|Nos','8 Module Plate|Nos','12 Module Plate|Nos','6A MCB|Nos','10A MCB|Nos','16A MCB|Nos','20A MCB|Nos','25A MCB|Nos','32A MCB|Nos','25A RCCB|Nos','40A RCCB|Nos','63A RCCB|Nos','20mm Conduit Pipe|Mtr','25mm Conduit Pipe|Mtr','32mm Conduit Pipe|Mtr','Conduit Bend|Nos','Conduit Coupler|Nos','PVC Junction Box|Nos','GI Modular Metal Box|Nos','Earthing Rod|Nos','GI Earth Strip|Mtr','Insulation Tape|Nos','Fan Extension Rod|Nos','Cable Lug|Nos','Cable Gland|Nos','Cable Tray|Mtr','5A Strip Connector|Nos'],
- Civil:['Cement OPC 53|Bag','Cement PPC|Bag','M-Sand|Cu.m','River Sand|Cu.m','20mm Aggregate|Cu.m','12mm Aggregate|Cu.m','40mm Aggregate|Cu.m','Ready Mix Concrete|Cu.m','TMT Steel 8mm|Kg','TMT Steel 10mm|Kg','TMT Steel 12mm|Kg','TMT Steel 16mm|Kg','TMT Steel 20mm|Kg','Binding Wire|Kg','Clay Brick|Nos','AAC Block 100mm|Nos','AAC Block 200mm|Nos','Concrete Block|Nos','Laterite Stone|Nos','Shuttering Plywood 12mm|Sheet','Shuttering Plate|Sq.m','MS Prop / Jack|Nos','Scaffolding Pipe|Mtr','Waterproofing Compound|Ltr','Curing Compound|Ltr','Admixture|Ltr','Anti-termite Chemical|Ltr','Hessian Cloth|Sq.m','Cover Block|Nos','Chair Spacer|Nos','Nails|Kg','GI Wire|Kg','PVC Waterstop|Mtr','Expansion Joint Filler|Sq.m','Plaster Sand|Cu.m','Stone Dust|Cu.m','Rubble Stone|Cu.m','Filling Soil|Cu.m','DPC Membrane Sheet|Sq.m','Bitumen|Kg','Empty Cement Bag|Nos'],
+ Civil:['Cement OPC 53|Bag','Cement PPC|Bag','M-Sand|Cu.m','River Sand|Cu.m','20mm Aggregate|Cu.m','12mm Aggregate|Cu.m','40mm Aggregate|Cu.m','Ready Mix Concrete|Cu.m','TMT Steel 8mm|Kg','TMT Steel 10mm|Kg','TMT Steel 12mm|Kg','TMT Steel 16mm|Kg','TMT Steel 20mm|Kg','Binding Wire|Kg','Clay Brick|Nos','AAC Block 100mm|Nos','AAC Block 200mm|Nos','Concrete Block|Nos','Laterite Stone|Nos','Shuttering Plywood 12mm|Sheet','Shuttering Plate|Sq.m','MS Prop / Jack|Nos','Scaffolding Pipe|Mtr','Waterproofing Compound|Ltr','Curing Compound|Ltr','Admixture|Ltr','Anti-termite Chemical|Ltr','Hessian Cloth|Sq.m','Cover Block|Nos','Chair Spacer|Nos','Nails|Kg','GI Wire|Kg','PVC Waterstop|Mtr','Expansion Joint Filler|Sq.m','Plaster Sand|Cu.m','Stone Dust|Cu.m','Rubble Stone|Cu.m','Filling Soil|Cu.m','DPC Membrane Sheet|Sq.m','Bitumen|Kg'],
  Plumbing:['15mm CPVC Pipe|Mtr','20mm CPVC Pipe|Mtr','25mm CPVC Pipe|Mtr','32mm CPVC Pipe|Mtr','40mm UPVC Pipe|Mtr','50mm UPVC Pipe|Mtr','75mm SWR Pipe|Mtr','110mm SWR Pipe|Mtr','160mm SWR Pipe|Mtr','15mm GI Pipe|Mtr','20mm GI Pipe|Mtr','25mm GI Pipe|Mtr','25mm PPR Pipe|Mtr','CPVC Elbow|Nos','CPVC Tee|Nos','CPVC Coupler|Nos','CPVC Reducer|Nos','CPVC End Cap|Nos','Ball Valve|Nos','Gate Valve|Nos','Check Valve|Nos','Angle Valve|Nos','Bib Tap|Nos','Pillar Tap|Nos','Mixer Tap|Nos','Shower Set|Set','Health Faucet|Nos','EWC (Western Closet)|Nos','Indian Closet|Nos','Wash Basin|Nos','Kitchen Sink|Nos','Concealed Cistern|Nos','Flush Tank|Nos','Floor Trap|Nos','Nahani Trap|Nos','P-Trap / S-Trap|Nos','Bottle Trap|Nos','Floor Drain Jali|Nos','Solvent Cement|Ltr','Teflon Tape|Nos','Pipe Clamp|Nos','Water Tank|Nos','Water Pump Set|Set','Water Heater (Geyser)|Nos','Manhole Cover|Nos','Inspection Chamber|Nos','Septic Tank|Nos','Hemp Thread Seal|Kg'],
  Fire:['25mm MS Fire Pipe|Mtr','32mm MS Fire Pipe|Mtr','40mm MS Fire Pipe|Mtr','50mm MS Fire Pipe|Mtr','65mm MS Fire Pipe|Mtr','80mm MS Fire Pipe|Mtr','100mm MS Fire Pipe|Mtr','150mm MS Fire Pipe|Mtr','Sprinkler Head|Nos','Flexible Sprinkler Drop|Nos','Hydrant Valve|Nos','Landing Valve|Nos','Hose Reel Drum|Nos','Fire Hose 15m|Nos','Branch Pipe with Nozzle|Nos','Butterfly Valve|Nos','Fire Gate Valve|Nos','Fire Check Valve|Nos','Pressure Gauge|Nos','Flow Switch|Nos','Alarm Valve|Nos','Fire Extinguisher ABC|Nos','CO2 Extinguisher|Nos','Fire Bucket|Nos','Smoke Detector|Nos','Heat Detector|Nos','Manual Call Point|Nos','Hooter / Sounder|Nos','Fire Alarm Panel|Nos','Fire Cable 2C|Mtr','Grooved Coupling|Nos','Flange Set|Set','Pipe Support / Hanger|Nos','Red Oxide Primer|Ltr','Fire Signage Board|Nos'],
  HVAC:['GI Duct Sheet|Sq.m','Pre-insulated Duct Panel|Sq.m','Duct Insulation|Sq.m','Nitrile Insulation|Sq.m','Copper Pipe 1/4 inch|Mtr','Copper Pipe 3/8 inch|Mtr','Copper Pipe 1/2 inch|Mtr','Copper Pipe 5/8 inch|Mtr','Copper Pipe 3/4 inch|Mtr','Refrigerant Gas R32|Kg','Refrigerant Gas R410A|Kg','Refrigerant Gas R22|Kg','Chilled Water Pipe|Mtr','Chilled Water GI Pipe|Mtr','Butterfly Valve (HVAC)|Nos','Ball Valve (HVAC)|Nos','PICV / Balancing Valve|Nos','Flange Set (HVAC)|Set','Duct Flange / Corner|Nos','Flexible Duct|Mtr','Volume Control Damper|Nos','Fire Damper|Nos','Grille|Nos','Diffuser|Nos','Linear Slot Diffuser|Nos','Air Filter|Nos','AHU|Nos','FCU|Nos','Split AC Indoor|Nos','Split AC Outdoor|Nos','VRF Indoor Unit|Nos','Exhaust Fan (HVAC)|Nos','Fresh Air Fan|Nos','Thermostat|Nos','Drain Pipe AC|Mtr','Support / Thread Rod|Mtr','Duct Sealant|Ltr','Aluminium Tape|Nos'],
@@ -964,15 +964,65 @@ const STD_MATERIALS={
  Administration:['A4 Paper|Ream','Printer Toner|Nos','Stationery Set|Set','Box File / Folder|Nos','Attendance Sheet|Nos','ID Card|Nos','Visitor Register|Nos','Courier Cover|Nos','Drinking Water Jar|Nos','Tea / Coffee Pack|Kg','Cleaning Material|Set','Hand Sanitizer|Ltr','Tissue Pack|Nos','Office Chair|Nos','Office Table|Nos','Computer / Laptop|Nos','UPS 600VA|Nos','Extension Board|Nos','Notice Board|Nos','First Aid Kit (Office)|Nos'],
  General:['Diesel|Ltr','Drinking Water|Nos','Tarpaulin Sheet|Sq.m','Rope|Mtr','GI Wire|Kg','Wire Nails|Kg','Screws|Box','Silicone Sealant|Nos','Touch-up Enamel Paint|Ltr','Cleaning Cloth|Nos','Broom|Nos','Bucket|Nos','Mug|Nos','Extension Cable|Mtr','Work Light|Nos','Aluminium Ladder|Nos','Scaffold Set|Set','Tool Kit|Set','First Aid Kit|Nos','Safety Helmet|Nos','Cotton Gloves (Pair)|Pair','Dust Mask|Nos','Permanent Marker|Nos','Packing Tape|Nos']
 };
+/* Common name: similar stock names (DB 6way TPN, 20W tube, 3MD plate...)
+   standard common name aayi kanikkum, duplicate merge aavum.
+   Wrong entries-um zero/negative stock-um entry list-il ninnu delete —
+   real company stock DB-il delete cheyyilla, Material page-il kanum. */
+const JUNK_MATERIAL=/^(test|demo|sample|xxx+|asdf|lorem|material\s*\d*|item\s*\d*|new|old|misc|other|na|n\/a|-+|\d+)$/i;
+function commonMaterialName(name,std){
+ const raw=String(name||'').trim();if(!raw)return raw;
+ const n=' '+raw.toLowerCase().replace(/[^a-z0-9.]+/g,' ').replace(/\s+/g,' ')+' ';
+ let m;
+ if((m=n.match(/(\d+)\s*way\s*(tpn|spn)/))||(m=n.match(/(tpn|spn)\s*(\d+)\s*way/)&&[m[0],m[2],m[1]]))
+  return `${m[1]}-way ${m[2].toUpperCase()} DB`;
+ if((m=n.match(/\btube\b[^0-9]*(\d+)\s*w\b/))||(m=n.match(/\b(\d+)\s*w\b[^a-z]*(?:led\s*)?(?:tube|batten)/)))
+  return `Tube Light ${m[1]}W`;
+ if((m=n.match(/(\d+)\s*(?:md|module|mod)\b[^a-z]*(?:outer\s*)?plate/))||(m=n.match(/(?:outer\s*)?plate[^0-9]*(\d+)\s*(?:md|module|mod)\b/)))
+  return `${m[1]} Module Plate`;
+ if((m=n.match(/([\d.]+)\s*(?:sq\s*mm|sqmm)\b[^a-z]*wire/))||(m=n.match(/wire[^0-9]*([\d.]+)\s*(?:sq\s*mm|sqmm)\b/)))
+  return `${parseFloat(m[1])} Sq.mm Wire`;
+ if((m=n.match(/([12])\s*way\s*switch\s*(\d+)\s*a\b/)))return `${m[1]}-way Switch ${m[2]}A`;
+ if((m=n.match(/\b(\d+(?:\/\d+)?)\s*a\s*socket\b/)))return `${m[1]}A Socket`;
+ if((m=n.match(/\b(\d+)\s*a\s*(mcb|rccb)\b/))||(m=n.match(/\b(mcb|rccb)\s*(\d+)\s*a\b/)&&[m[0],m[2],m[1]]))
+  return `${m[1]}A ${m[2].toUpperCase()}`;
+ if((m=n.match(/\b(\d+)\s*mm\s*conduit\b/)))return `${m[1]}mm Conduit Pipe`;
+ if(/\bceiling\s*rose\b|\brose\b/.test(n)&&!/rose\s*wood/.test(n))return 'Ceiling Rose';
+ if(/\bexhaust\s*fan\b/.test(n))return 'Exhaust Fan';
+ if(/\bceiling\s*fan\b/.test(n)||/^\s*fan\s*$/.test(n))return 'Ceiling Fan';
+ if(/\bbell\s*push\b/.test(n))return 'Bell Push';
+ if(/\bstrip\s*connector\b/.test(n))return '5A Strip Connector';
+ if(/\bcable\s*gland\b/.test(n))return 'Cable Gland';
+ if(/\bextension\s*rod\b/.test(n))return 'Fan Extension Rod';
+ /* Generic: standard name-inte ella vaakkum stock name-il undെങ്കil,
+    numbers same aanenkil common name thanne. */
+ const toks=s=>new Set(String(s).toLowerCase().replace(/[^a-z0-9.]+/g,' ').split(' ').filter(t=>t&&!['nos','pcs','pc','item','material','the','and'].includes(t)));
+ const nums=s=>[...String(s).matchAll(/\d+(?:\.\d+)?/g)].map(x=>parseFloat(x[0])).sort((a,b)=>a-b).join(',');
+ const nt=toks(raw);let best=null,bestScore=0;
+ for(const s of std||[]){const st=toks(s.name);if(!st.size||nums(s.name)!==nums(raw))continue;
+  const hit=[...st].filter(t=>nt.has(t)).length,score=hit/st.size;
+  if(score===1&&st.size>=2&&score>=bestScore){best=s.name;bestScore=score}}
+ return best||raw;
+}
 function allEntryMaterials(){
  const trade=entryState.trade;
  const stock=(data.materials||[]).filter(m=>materialDept(m)===trade||(trade==='General'&&materialDept(m)==='General'));
- const std=(STD_MATERIALS[trade]||[]).map(x=>{const[n,u]=x.split('|');return{name:n,unit:u||autoUnit(n)}});
+ const std=(STD_MATERIALS[trade]||[]).map(x=>{const[n,u]=x.split('|');return{name:n,unit:u||autoUnit(n)}})
+  .filter(x=>!JUNK_MATERIAL.test(x.name.trim()));
  const norm=x=>String(x).toLowerCase().replace(/[^a-z0-9]/g,'');
- const seen=new Set(stock.map(m=>norm(m.name)));
- const extra=std.filter(x=>!seen.has(norm(x.name))&&![...seen].some(k=>k.includes(norm(x.name)))).map(x=>({id:'',name:x.name,unit:x.unit,balance:null}));
+ const byCommon=new Map(),zeroCommon=new Set();
+ for(const m of stock){
+  if(!m.name||JUNK_MATERIAL.test(String(m.name).trim()))continue; /* wrong entry delete */
+  const common=commonMaterialName(m.name,std),bal=Number(m.balance);
+  if(!(bal>0)){zeroCommon.add(norm(common));continue} /* zero stock delete from list */
+  const item={id:m.id,name:common,unit:m.unit||autoUnit(common),balance:m.balance};
+  const prev=byCommon.get(norm(common));
+  if(!prev||Number(item.balance)>Number(prev.balance))byCommon.set(norm(common),item); /* similar duplicate merge */
+ }
+ const seen=new Set([...byCommon.keys(),...zeroCommon]);
+ const extra=std.filter(x=>!seen.has(norm(x.name)))
+  .map(x=>({id:'',name:x.name,unit:x.unit,balance:null}));
  const order=n=>{const i=std.findIndex(x=>norm(x.name)===norm(n));return i<0?999:i};
- return [...stock.map(m=>({id:m.id,name:m.name,unit:m.unit||autoUnit(m.name),balance:m.balance})),...extra]
+ return [...byCommon.values(),...extra]
   .sort((a,b)=>order(a.name)-order(b.name)||a.name.localeCompare(b.name));
 }
 /* Engineer/Supervisor material list upload cheythaal running app-il
