@@ -31,7 +31,7 @@ function guestStockAdjust(mats,sign){const g=guestStore();g.materials=g.material
   if(!s){s={name:baseName,unit:m.unit||'Nos',balance:0};g.materials.push(s)}
   s.balance=Number(s.balance||0)+sign*Number(m.qty||0)}
  saveGuestStore(g)}
-const role=()=>membership?.role||'viewer',roleLabel=r=>ROLE_LABEL[r]||r||'Viewer',memberRoleLabel=m=>m?.role==='admin'?'Company Admin':(m?.job_role||m?.profiles?.job_role||roleLabel(m?.role)),isAdmin=()=>role()==='admin',isSuper=()=>['admin','supervisor'].includes(role()),canEdit=()=>['admin','supervisor','worker'].includes(role()),canCreateEntry=()=>!isAdmin()&&['supervisor','worker'].includes(role());
+const role=()=>membership?.role||'viewer',roleLabel=r=>ROLE_LABEL[r]||r||'Viewer',memberRoleLabel=m=>m?.role==='admin'?'Company Admin':(m?.job_role||m?.profiles?.job_role||roleLabel(m?.role)),isAdmin=()=>role()==='admin',isSuper=()=>['admin','supervisor'].includes(role()),canEdit=()=>['admin','supervisor','worker'].includes(role()),isEngineer=()=>role()==='supervisor'&&/engineer|\bpm\b/i.test(me?.job_role||membership?.job_role||''),canCreateEntry=()=>!isAdmin()&&!isEngineer()&&['supervisor','worker'].includes(role()),canManageFiles=()=>isAdmin()||isEngineer(),canEditMaterial=()=>isAdmin()||isEngineer();
 /* Log permissions: Labour/worker sees ONLY own work/log/attendance.
    Supervisor & above view team date log. Edit Admin only. */
 const canViewLog=()=>isSuper()||role()==='worker',canEditLog=()=>isAdmin();
@@ -421,11 +421,14 @@ function renderMaterial(){if(guestMode){const gm=guestStore().materials||[];
  <span class="meta">${low?low+' low stock':'Stock OK'}</span></div>
  ${isAdmin()?`<div class="chip-grid dept-grid">${['All',...DEPARTMENTS].map(d=>`<button type="button" class="opt-chip${matDeptFilter===d?' selected':''}" onclick="setMatDeptFilter('${d}')">${d}</button>`).join('')}</div>`:`<span class="pill">${myDept()} department</span>`}
  <div class="card compact"><table><tr><th>Material</th><th>Balance</th><th></th></tr>
- ${mats.map(m=>`<tr><td><b>${esc(m.name)}</b></td><td><b>${m.balance}</b> ${esc(m.unit)}</td><td>${Number(m.balance)<=Number(m.low_threshold)?'<span class="pill low">Low</span>':'<span class="pill approved">OK</span>'}</td></tr>`).join('')||'<tr><td>No material</td></tr>'}</table></div>
+ ${mats.map(m=>`<tr><td><b>${esc(m.name)}</b></td><td><b>${m.balance}</b> ${esc(m.unit)}</td><td>${Number(m.balance)<=Number(m.low_threshold)?'<span class="pill low">Low</span>':'<span class="pill approved">OK</span>'}${canEditMaterial()?` <button class="small-btn" onclick="editMaterial('${m.id}')">Edit</button>`:''}</td></tr>`).join('')||'<tr><td>No material</td></tr>'}</table></div>
+ ${canEditMaterial()?`<button class="primary big" onclick="addMaterialStock()">+ Material entry</button>`:''}
  <div class="page-head sub"><h3><img class="ic" src="icons/clipboard-check.svg" alt="">Needs</h3><span class="meta">${reqs.filter(r=>r.status==='pending').length} pending</span></div>
  ${reqs.map(r=>`<div class="card compact"><div class="row between"><b>${esc(r.item)} · ${esc(r.qty||'')}</b><span class="pill ${r.status}">${r.status}</span></div>
  <p class="meta">${esc(r.profiles?.full_name||'')} · ${esc(r.sites?.name||'')}${r.note?' · '+esc(r.note):''}</p>
  ${isAdmin()&&r.status==='pending'?`<div class="row"><button class="primary small-btn" onclick="decideReq('${r.id}','approved')">Approve</button><button class="danger small-btn" onclick="decideReq('${r.id}','rejected')">Reject</button></div>`:''}</div>`).join('')||'<div class="card muted">No needs</div>'}`}
+window.editMaterial=async id=>{if(!canEditMaterial())return toast('Material edit Engineer mathram');const m=data.materials.find(x=>String(x.id)===String(id));if(!m)return;const bal=prompt(m.name+' balance ('+m.unit+')',m.balance);if(bal==null)return;try{await rest('/materials?id=eq.'+id,{method:'PATCH',body:JSON.stringify({balance:Number(bal)})});toast('Material updated');reload('material')}catch(e){toast(e.message)}};
+window.addMaterialStock=async()=>{if(!canEditMaterial())return toast('Material entry Engineer mathram');const name=prompt('Material name');if(!name)return;const unit=prompt('Unit (Nos/Mtr/Bag/Kg/Ltr)','Nos')||'Nos';const bal=prompt('Balance','0');if(bal==null)return;try{await rest('/materials',{method:'POST',body:JSON.stringify({company_id:company.id,site_id:data.sites[0]?.id||null,name:name.trim(),unit,balance:Number(bal),low_threshold:0,department:myDept()})});toast('Material added');reload('material')}catch(e){try{await rest('/materials',{method:'POST',body:JSON.stringify({company_id:company.id,site_id:data.sites[0]?.id||null,name:name.trim(),unit,balance:Number(bal),low_threshold:0})});toast('Material added');reload('material')}catch(e2){toast(e2.message)}}};
 window.decideReq=async(id,status)=>{try{await rest(`/requirements?id=eq.${id}`,{method:'PATCH',body:JSON.stringify({status})});reload('material')}catch(e){toast(e.message)}};
 /* Files temporary distribution */
 function fileRow(f){const targets=f.file_targets||[],done=targets.filter(t=>t.downloaded_at),pending=targets.filter(t=>!t.downloaded_at);
@@ -437,11 +440,11 @@ function fileRow(f){const targets=f.file_targets||[],done=targets.filter(t=>t.do
  return `<div class="card compact"><div class="row between"><h3>${esc(f.title)}</h3>
  <span class="pill ${erased?'approved':'pending'}">${erased?'Erased':'Waiting'}</span></div>
  <p class="meta">${esc(f.category)} · ${f.size_bytes?Math.round(f.size_bytes/1024)+' KB':''}${erased?' · erased':` · expires ${esc(f.expires_at?.slice(0,10)||'')}`} · <b>${done.length}/${targets.length} downloaded</b></p>
- ${isAdmin()&&pending.length?`<p class="meta"><b>Pending:</b> ${pending.map(nm).join(', ')}</p>`:''}
- <div class="row wrap">${action}${isAdmin()&&!erased?`<button class="danger small-btn" onclick="eraseFile('${f.id}')">Erase</button>`:''}</div></div>`}
+ ${canManageFiles()&&pending.length?`<p class="meta"><b>Pending:</b> ${pending.map(nm).join(', ')}</p>`:''}
+ <div class="row wrap">${action}${canManageFiles()&&!erased?`<button class="danger small-btn" onclick="eraseFile('${f.id}')">Erase</button>`:''}</div></div>`}
 function renderFiles(){if(guestMode){$('#tab-files').innerHTML=`<div class="page-head"><h3><img class="ic" src="icons/folder-open.svg" alt="">Files</h3></div><div class="card muted">Files are for company team mode. Guest mode has own attendance &amp; work log only.</div>`;return}const approved=data.members.filter(m=>m.status==='approved'&&m.user_id!==me.id);
  $('#tab-files').innerHTML=`<div class="page-head"><h3><img class="ic" src="icons/folder-open.svg" alt="">Files</h3><span class="meta">${data.files.filter(f=>f.status!=='erased').length} active</span></div>
- ${isAdmin()?`<details class="card compact upload-box"><summary><img class="ic" src="icons/upload.svg" alt="">Upload file</summary><div class="grid2">
+ ${canManageFiles()?`<details class="card compact upload-box"><summary><img class="ic" src="icons/upload.svg" alt="">Upload file</summary><div class="grid2">
   <label>Title<input id="fileTitle" placeholder="Drawing name"></label>
   <label>Site<select id="fileSite"><option value="">All</option>${data.sites.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select></label>
   <label>Category<select id="fileCat">${['Drawing','BOQ','Safety','Photo','Document'].map(c=>`<option>${c}</option>`).join('')}</select></label>
@@ -1191,7 +1194,7 @@ $('#entryForm').addEventListener('submit',async e=>{e.preventDefault();if(!canCr
   for(const item of needs)await rest('/requirements',{method:'POST',body:JSON.stringify({company_id:company.id,site_id:f.get('site'),requested_by:me.id,entry_id:entry.id,item,qty:'',note:`From ${entryState.trade} daily entry`,status:'pending'})});
   $('#entryDialog').close();toast(isAdmin()?'Entry saved · stock auto deducted':'Entry submitted for admin approval');reload('log');if(window.syncSoon)syncSoon();
  }catch(err){toast(err.message)}});
-if('serviceWorker' in navigator&&location.protocol.startsWith('http')){let refreshing=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(refreshing||sessionStorage.getItem('worklyra_sw55'))return;refreshing=true;sessionStorage.setItem('worklyra_sw55','1');location.reload()});navigator.serviceWorker.register('sw.js?v=55',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{})}
+if('serviceWorker' in navigator&&location.protocol.startsWith('http')){let refreshing=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(refreshing||sessionStorage.getItem('worklyra_sw56'))return;refreshing=true;sessionStorage.setItem('worklyra_sw56','1');location.reload()});navigator.serviceWorker.register('sw.js?v=56',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{})}
 
 /* Role Preview: sample data only, writes blocked, exit restores Admin */
 window.startRolePreview=label=>{
