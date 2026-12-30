@@ -62,4 +62,6 @@ jobs:
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "apk-${{ github.run_number }}" Worklyra.apk --title "Worklyra APK #${{ github.run_number }}" --notes "Worklyra Android app. Install and sign in with Google."
+      
+        run: |
+          gh release create "apk-${{ github.run_number }}" Worklyra.apk --title "Worklyra APK #${{ github.run_number }}" --notes "Worklyra Android app. Install and sign in with Google."
