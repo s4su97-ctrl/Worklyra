@@ -6,6 +6,7 @@ let session=null;try{session=JSON.parse(localStorage.getItem('worklyra_session')
 let me=null,company=null,membership=null,data={sites:[],materials:[],entries:[],requirements:[],attendance:[],files:[],members:[]};
 const PREVIEW=false; /* Google/email login live. Phone OTP hidden until SMS provider setup. */
 let theme=localStorage.getItem('worklyra_theme')||'light';document.body.classList.toggle('dark',theme==='dark');
+let rolePreview=null,savedReal=null;
 let currentPage='attendance',calCursor=new Date(),selectedDate=today(),calPersonId='',logDate=today(),deptFilter='All',matDeptFilter='All';
 const DEPARTMENTS=['Civil','Electrical','Plumbing','Fire','HVAC','ELV','MEP','Finishing','Interior','Mechanical','Survey','Safety','QA/QC','Planning','Store','Administration','General'];
 const normDept=d=>d==='HVAC / MEP'?'HVAC':(DEPARTMENTS.includes(d)?d:'General');
@@ -27,7 +28,8 @@ const canViewLog=()=>isSuper()||role()==='worker',canEditLog=()=>isAdmin();
 const visibleEntries=()=>{const base=isSuper()?data.entries:data.entries.filter(e=>e.worker_id===me?.id);return isAdmin()?(deptFilter==='All'?base:base.filter(e=>entryDept(e)===deptFilter)):base.filter(e=>entryDept(e)===myDept()||e.worker_id===me?.id)};
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.remove('hidden');setTimeout(()=>t.classList.add('hidden'),6500)}
 async function api(path,opts={},base='/rest/v1'){
- if(PREVIEW)throw new Error('Preview mode — changes save aavilla');
+ if(rolePreview)throw new Error('Role preview — changes are not saved');
+ if(PREVIEW)throw new Error('Preview mode — changes are not saved');
  if(!SB||!ANON)throw new Error('Setup pending');
  const r=await fetch(SB+base+path,{...opts,headers:{apikey:ANON,Authorization:'Bearer '+(session?.access_token||ANON),'Content-Type':'application/json',...(opts.headers||{})}});
  const txt=await r.text();let body=null;try{body=txt?JSON.parse(txt):null}catch{body=txt}
@@ -57,7 +59,7 @@ async function loadData(){
  const cid=company.id,q=`company_id=eq.${cid}`;
  const [sites,materials,entries,requirements,attendance,files,members]=await Promise.all([
   rest(`/sites?${q}&select=*&order=name`),rest(`/materials?${q}&select=*&order=name`),
-  rest(`/daily_entries?${q}&entry_date=gte.${new Date(Date.now()-35*864e5).toISOString().slice(0,10)}&select=*,entry_materials(*),entry_machines(*),profiles!daily_entries_worker_id_fkey(full_name,employee_id),sites(name)&order=entry_date.desc,created_at.desc&limit=500`),
+  rest(`/daily_entries?${q}&entry_date=gte.${addDays(today(),-35)}&select=*,entry_materials(*),entry_machines(*),profiles!daily_entries_worker_id_fkey(full_name,employee_id),sites(name)&order=entry_date.desc,created_at.desc&limit=500`),
   rest(`/requirements?${q}&select=*,profiles!requirements_requested_by_fkey(full_name,employee_id),sites(name)&order=created_at.desc`),
   rest(`/attendance?${q}&select=*,profiles!attendance_worker_id_fkey(full_name,employee_id),sites(name)&order=att_date.desc&limit=500`),
   rest(`/files?${q}&select=*,file_targets(*),sites(name)&order=created_at.desc`),
@@ -121,14 +123,14 @@ async function boot(){
    $('#joinCompanyForm').classList.toggle('hidden',_adm);
    if(_adm){$('#createCompanyForm').companyName.value=me.company_name||'';$('#createCompanyForm').siteName.value=me.site_name||''}
    else{$('#joinCompanyForm').inviteCode.value=me.company_invite_code||'';const _sel=$('#joinCompanyForm').role;[..._sel.options].forEach(o=>{if(o.text===me.job_role)_sel.value=o.value})}
-   $('#pendingBox').classList.toggle('hidden',!(membership&&membership.status==='pending'));
+   const _pend=membership&&membership.status==='pending';$('#pendingBox').classList.toggle('hidden',!_pend);if(_pend){$('#createCompanyForm').classList.add('hidden');$('#joinCompanyForm').classList.add('hidden')}
    show('setupView');return;
   }
   await loadData();renderApp();show('appView');
  }catch(e){if(!_bootRetried&&await refreshSession()){_bootRetried=true;return boot()}toast('Load failed: '+e.message);show(session?'setupView':'loginView')}
 }
 $('#googleLogin').onclick=()=>{location.href=SB+'/auth/v1/authorize?provider=google&redirect_to='+encodeURIComponent(location.origin+location.pathname)};
-async function logout(){if(PREVIEW)return toast('Preview mode aanu. Login setup naale.');try{await auth('/logout',{method:'POST'})}catch{}saveSession(null);me=company=membership=null;show('loginView')}
+async function logout(){if(PREVIEW)return toast('Preview mode');try{await auth('/logout',{method:'POST'})}catch{}saveSession(null);me=company=membership=null;show('loginView')}
 $('#setupLogout').onclick=logout;$('#refreshSetup').onclick=boot;
 $('#createCompanyForm').addEventListener('submit',async e=>{
  e.preventDefault();const f=new FormData(e.target),btn=e.target.querySelector('button[type=submit],button.primary,button');
@@ -142,7 +144,7 @@ $('#createCompanyForm').addEventListener('submit',async e=>{
 $('#joinCompanyForm').addEventListener('submit',async e=>{
  e.preventDefault();const f=new FormData(e.target);
  try{await rest('/rpc/join_company',{method:'POST',body:JSON.stringify({p_invite_code:String(f.get('inviteCode')).trim().toUpperCase(),p_role:f.get('role'),p_employee_id:me.employee_id||null})});
-  toast('Join request sent · admin approval venam');boot()}catch(err){toast(err.message)}
+  toast('Join request sent · waiting for admin approval');boot()}catch(err){toast(err.message)}
 });
 const RENDER={attendance:()=>renderAttendance(),log:()=>renderLog(),material:()=>renderMaterial(),files:()=>renderFiles(),settings:()=>renderSettings()};
 const rendered=new Set();
@@ -191,7 +193,7 @@ function renderAttendance(){
   cells+=`<button type="button" class="cal-day ${a?a.mark:''} ${ds===today()?'today':''} ${ds===selectedDate?'selected':''} ${ds>today()?'future':''}" ${ds>today()?'disabled':''} onclick="selectCalDate('${ds}')">${d}</button>`}
  const sel=byDate[selectedDate];
  $('#tab-attendance').innerHTML=`<div class="cal-card"><div class="cal-head">
-  <button class="cal-nav" onclick="moveMonth(-1)">‹</button><h3>${calCursor.toLocaleDateString('en-IN',{month:'long',year:'numeric'})}</h3><button class="cal-nav" onclick="moveMonth(1)">›</button></div>
+  <button class="cal-nav" onclick="moveMonth(-1)">‹</button><h3>${calCursor.toLocaleDateString('en-IN',{month:'long',year:'numeric'})}</h3><button class="cal-nav" onclick="moveMonth(1)" ${(y>new Date().getFullYear()||(y===new Date().getFullYear()&&m>=new Date().getMonth()))?'disabled':''}>›</button></div>
   <div class="cal-week">${['Su','Mo','Tu','We','Th','Fr','Sa'].map(d=>`<span>${d}</span>`).join('')}</div>
   <div class="cal-grid">${cells}</div>
   <div class="cal-actions" style="margin-top:14px"><button class="btn-present" onclick="markAttendance('present')">Present</button><button class="btn-absent" onclick="markAttendance('absent')">Absent</button><button class="btn-half" onclick="markAttendance('half')">Half-day</button></div>
@@ -205,7 +207,7 @@ window.markAttendance=async mark=>{
  try{const now=new Date().toTimeString().slice(0,8);
   await rest('/attendance?on_conflict=company_id,worker_id,att_date',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=representation'},
    body:JSON.stringify({company_id:company.id,site_id:data.sites[0]?.id||null,worker_id:me.id,att_date:selectedDate,area:$('#attNote')?.value||'',mark,in_time:mark==='absent'?null:now,status:isAdmin()?'approved':'pending'})});
-  toast(isAdmin()?'Saved':'Marked · waiting approval');reload('attendance');
+  toast(isAdmin()?'Saved':'Marked · waiting for approval');reload('attendance');
  }catch(e){toast(e.message)}};
 window.decideAttendance=async(id,status)=>{try{await rest(`/attendance?id=eq.${id}`,{method:'PATCH',body:JSON.stringify({status})});reload('attendance')}catch(e){toast(e.message)}};
 window.correctAttendance=async id=>{try{await rest(`/attendance?id=eq.${id}`,{method:'PATCH',body:JSON.stringify({mark:'half',status:'approved'})});reload('attendance')}catch(e){toast(e.message)}};
@@ -222,7 +224,8 @@ function statusStrip(){return data.sites.map(site=>{const es=data.entries.filter
  return `<div class="status-chip"><b>${esc(site.name)}</b><span>${pct}% done</span><div class="progress"><i style="width:${pct}%"></i></div></div>`}).join('')}
 function logDayLabel(ds){const d=new Date(ds+'T00:00:00');return d.toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short',year:'numeric'})}
 window.setLogDate=ds=>{if(ds){logDate=ds;renderLog()}};
-window.moveLogDay=n=>{const d=new Date(logDate+'T00:00:00');d.setDate(d.getDate()+n);const ds=d.toISOString().slice(0,10);if(ds<=today()){logDate=ds;renderLog()}};
+const addDays=(ds,n)=>{const d=new Date(ds+'T00:00:00');d.setDate(d.getDate()+n);return fmtDate(d.getFullYear(),d.getMonth(),d.getDate())};
+window.moveLogDay=n=>{const ds=addDays(logDate,n);if(ds<=today()){logDate=ds;renderLog()}};
 window.editEntry=async id=>{if(!canEditLog())return toast('Edit Admin only');const e=data.entries.find(x=>x.id===id);if(!e)return;
  if(PREVIEW)return toast('Preview · Admin edit only');
  const work=prompt('Work done',e.work_done);if(work==null)return;
@@ -230,14 +233,14 @@ window.editEntry=async id=>{if(!canEditLog())return toast('Edit Admin only');con
  try{await rest(`/daily_entries?id=eq.${id}`,{method:'PATCH',body:JSON.stringify({work_done:work,work_status:status})});toast('Log updated');reload('log')}catch(err){toast(err.message)}};
 function renderLog(){
  if(!canViewLog()){$('#tab-log').innerHTML=`<div class="page-head"><h3><img class="ic" src="icons/clipboard-list.svg" alt="">Log</h3></div>
-  <div class="card compact"><h3><img class="ic" src="icons/lock.svg" alt="">Log permission illa</h3>
-  <p class="meta">Team log Supervisor & above mathram. Labour users-inu avarude own log mathram kaanam.</p></div>`;return}
+  <div class="card compact"><h3><img class="ic" src="icons/lock.svg" alt="">No log permission</h3>
+  <p class="meta">Team log is for Supervisor and above. Labour users see only their own log.</p></div>`;return}
  const visible=visibleEntries();
  const rows=visible.filter(e=>e.entry_date===logDate);
  const pend=visible.filter(e=>e.approval==='pending').length;
  const manpower=rows.reduce((a,e)=>a+Number(e.manpower||0),0);
- const minDate=new Date(Date.now()-35*864e5).toISOString().slice(0,10);
- const hist=[];for(let i=30;i>=0;i--){const ds=new Date(Date.now()-i*864e5).toISOString().slice(0,10);
+ const minDate=addDays(today(),-35);
+ const hist=[];for(let i=30;i>=0;i--){const ds=addDays(today(),-i);
   const c=visible.filter(e=>e.entry_date===ds).length;
   hist.push(`<button type="button" class="hist-day${ds===logDate?' active':''}${c?' has':''}" onclick="setLogDate('${ds}')" aria-label="${logDayLabel(ds)}"><span>${new Date(ds+'T00:00:00').getDate()}</span><i>${c||''}</i></button>`)}
  $('#tab-log').innerHTML=`<div class="page-head"><h3><img class="ic" src="icons/clipboard-list.svg" alt="">Log</h3>
@@ -249,7 +252,7 @@ function renderLog(){
  <button type="button" class="cal-nav" onclick="moveLogDay(1)" aria-label="Next day" ${logDate>=today()?'disabled':''}>›</button></div>
  <div class="hist-strip" aria-label="Last 31 days log history">${hist.join('')}</div>
  <div class="log-summary"><span><b>${rows.length}</b> entries</span><span><b>${manpower}</b> manpower</span><span><b>${rows.filter(e=>e.approval==='approved').length}</b> approved</span><span><b>${rows.filter(e=>e.approval==='pending').length}</b> pending</span></div>
- ${rows.length?rows.map(entryCard).join(''):'<div class="card muted">Ee date-il log illa. Vere date select cheyyu.</div>'}`;
+ ${rows.length?rows.map(entryCard).join(''):'<div class="card muted">No log for this date. Select another date.</div>'}`;
  requestAnimationFrame(()=>$('.hist-day.active')?.scrollIntoView({inline:'center',block:'nearest'}))}
 window.decideEntry=async(id,decision)=>{try{
  if(decision==='approved')await rest('/rpc/approve_entry',{method:'POST',body:JSON.stringify({p_entry:id})});
@@ -289,7 +292,7 @@ function renderFiles(){const approved=data.members.filter(m=>m.status==='approve
   <p class="meta"><b>Send to</b></p><div class="chips">${approved.map(m=>`<label class="chip"><input type="checkbox" class="file-target" value="${m.user_id}" checked> ${esc(m.profiles.full_name)}${memberEmp(m.user_id)?' · ID '+esc(memberEmp(m.user_id)):''} · ${esc(memberRoleLabel(m))}</label>`).join('')||'No members'}</div>
   <button class="primary" onclick="uploadFile()" style="margin-top:10px">Send</button></details>`:''}
  ${data.files.map(fileRow).join('')||'<div class="card muted">No files</div>'}`}
-window.uploadFile=async()=>{if(PREVIEW)return toast('Preview mode — upload save aavilla');const file=$('#fileInput').files[0];if(!file)return toast('Choose a file first');
+window.uploadFile=async()=>{if(PREVIEW)return toast('Preview mode — upload is not saved');const file=$('#fileInput').files[0];if(!file)return toast('Choose a file first');
  const targets=$$('.file-target:checked').map(x=>x.value);if(!targets.length)return toast('Select target users');
  try{const fileId=crypto.randomUUID(),path=`${company.id}/${fileId}-${file.name.replace(/[^\w.\-]+/g,'_')}`;
   const up=await fetch(`${SB}/storage/v1/object/site-files/${path}`,{method:'POST',headers:{apikey:ANON,Authorization:'Bearer '+session.access_token,'Content-Type':file.type||'application/octet-stream','x-upsert':'false'},body:file});
@@ -300,7 +303,7 @@ window.uploadFile=async()=>{if(PREVIEW)return toast('Preview mode — upload sav
   toast('Sent');reload('files');
  }catch(e){toast(e.message)}};
 async function fileAction(id,action){const r=await api('/file-download',{method:'POST',body:JSON.stringify({file_id:id,action})},'/functions/v1');return r}
-window.downloadFile=async id=>{if(PREVIEW)return toast('Preview mode — sample file aanu');try{
+window.downloadFile=async id=>{if(PREVIEW)return toast('Preview mode — sample file');try{
  const r=await fetch(SB+'/functions/v1/file-download',{method:'POST',headers:{apikey:ANON,Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({file_id:id,action:'download'})});
  if(!r.ok){const b=await r.json().catch(()=>({}));throw new Error(b.error||'Download failed')}
  const blob=await r.blob(),f=data.files.find(x=>x.id===id),a=document.createElement('a');
@@ -337,8 +340,8 @@ window.approveMember=async id=>{const [perm,jobRole]=$('#role-'+id).value.split(
  catch{await rest(`/memberships?id=eq.${id}`,{method:'PATCH',body:JSON.stringify(body)})}
  toast('Member approved · '+jobRole);reload('settings')};
 window.rejectMember=async id=>{try{await rest(`/memberships?id=eq.${id}`,{method:'PATCH',body:JSON.stringify({status:'rejected'})});reload('settings')}catch(e){toast(e.message)}};
-window.addSite=async()=>{try{await rest('/sites',{method:'POST',body:JSON.stringify({company_id:company.id,name:$('#newSite').value.trim(),location:$('#newSiteLoc').value.trim()})});toast('Site added');reload('settings')}catch(e){toast(e.message)}};
-window.addMaterial=async()=>{try{await rest('/materials',{method:'POST',body:JSON.stringify({company_id:company.id,name:$('#newMat').value.trim(),unit:$('#newMatUnit').value||'Nos',balance:Number($('#newMatBal').value||0),low_threshold:Number($('#newMatLow').value||0)})});toast('Material added');reload('material')}catch(e){toast(e.message)}};
+window.addSite=async()=>{if(!$('#newSite').value.trim())return toast('Enter site name');try{await rest('/sites',{method:'POST',body:JSON.stringify({company_id:company.id,name:$('#newSite').value.trim(),location:$('#newSiteLoc').value.trim()})});toast('Site added');reload('settings')}catch(e){toast(e.message)}};
+window.addMaterial=async()=>{if(!$('#newMat').value.trim())return toast('Enter material name');try{await rest('/materials',{method:'POST',body:JSON.stringify({company_id:company.id,name:$('#newMat').value.trim(),unit:$('#newMatUnit').value||'Nos',balance:Number($('#newMatBal').value||0),low_threshold:Number($('#newMatLow').value||0)})});toast('Material added');reload('material')}catch(e){toast(e.message)}};
 
 
 /* Member assessment: Supervisor+ view team profiles to assign work; Labour own only */
@@ -354,7 +357,7 @@ function assessmentHtml(){
 /* Settings */
 function renderSettings(){
  const dark=document.body.classList.contains('dark');
- $('#tab-settings').innerHTML=`<div class="page-head"><h3><img class="ic" src="icons/settings.svg" alt="">Settings</h3><span class="meta">${esc(roleLabel(role()))}</span></div>
+ $('#tab-settings').innerHTML=`<div class="page-head"><h3><img class="ic" src="icons/settings.svg" alt="">Settings</h3><span class="meta">${esc(isAdmin()?'Company Admin':(me.job_role||roleLabel(role())))}</span></div>
  <div class="card compact">
   <div class="setting-row"><span>Name</span><b>${esc(me.full_name||'—')}${me.employee_id?' · ID '+esc(me.employee_id):''}</b></div>
   <div class="setting-row"><span>Email</span><b>${esc(me.email||'—')}</b></div>
@@ -362,7 +365,10 @@ function renderSettings(){
   <div class="setting-row"><span>Role / Trade</span><b>${esc(isAdmin()?'Company Admin':(me.job_role||roleLabel(role())))}${me.trade?' · '+esc(me.trade):''}</b></div>
   <div class="setting-row"><span>Basic details</span><button class="small-btn" onclick="openOnboarding(true)">View</button></div>
   <div class="setting-row"><span>Dark mode</span><button class="small-btn ${dark?'primary':''}" onclick="toggleTheme()">${dark?'On':'Off'}</button></div>
-  <div class="setting-row"><span>Privacy & security</span><button class="small-btn" onclick="resetPassword()">Reset password</button></div></div>
+  <div class="setting-row"><span>Sign-in</span><b>Google</b></div></div>
+ ${isAdmin()&&!rolePreview?`<div class="card compact"><h3>Preview as</h3><p class="meta">Test role interface with sample data. Real data will not change.</p>
+  <div class="chip-grid">${['Company Admin','PM','Engineer','Site Engineer','Supervisor','Labour'].map(r=>`<button type="button" class="opt-chip" onclick="startRolePreview('${r}')">${r}</button>`).join('')}</div>
+  <label>Department<select id="previewDept">${DEPARTMENTS.map(d=>`<option ${d==='Electrical'?'selected':''}>${d}</option>`).join('')}</select></label></div>`:''}
  ${assessmentHtml()}
  ${adminHtml()}
  <button class="danger big logout-bottom" onclick="logout()"><img class="ic ic-white" src="icons/log-out.svg" alt="">Logout</button>`;
@@ -419,10 +425,10 @@ $('#onboardingForm').addEventListener('submit',async e=>{
   safety:onbState.safety,preferred:onbState.preferred==='Other'?$('#onbPrefCustom').value.trim():onbState.preferred,
   skills:[...onbState.skills].filter(x=>x!=='Other').concat(onbState.skills.has('Other')&&$('#onbSkillCustom').value.trim()?[$('#onbSkillCustom').value.trim()]:[]),
   tools:[...onbState.tools].filter(x=>x!=='Other').concat(onbState.tools.has('Other')&&$('#onbToolCustom').value.trim()?[$('#onbToolCustom').value.trim()]:[])};
- if(!details.name)return toast('Name enter cheyyu');
+ if(!details.name)return toast('Enter your name');
  const _admin=details.role==='Company Admin',_lab=details.role==='Labour';
- if(_admin&&!details.company)return toast('Company name enter cheyyu');
- if(!_admin&&!details.inviteCode)return toast('Invite code mandatory aanu');
+ if(_admin&&!details.company)return toast('Enter company name');
+ if(!_admin&&!details.inviteCode)return toast('Invite code is required');
  if(_admin){details.trade=null;details.designation='Company Admin';details.employeeId='';details.phone='';details.inviteCode='';details.experience=null;details.knowledge=null;details.safety=null;details.preferred=null;details.skills=[];details.tools=[]}
  else if(!_lab){details.safety=null;details.preferred=null;details.skills=[];details.tools=[]}
  if(PREVIEW){localStorage.setItem('worklyra_onboarding',JSON.stringify(details));
@@ -436,8 +442,30 @@ $('#onboardingForm').addEventListener('submit',async e=>{
    skills:details.skills,tools_known:details.tools,safety_knowledge:details.safety,preferred_work:details.preferred||null,
    onboarding_completed:true,onboarding_completed_at:new Date().toISOString()})});
   Object.assign(me,{full_name:details.name,employee_id:details.employeeId,phone:details.phone,job_role:details.role,trade:details.trade,designation:details.designation,company_name:details.company,site_name:details.site,company_invite_code:details.inviteCode,experience_years:details.experience,work_knowledge:details.knowledge,skills:details.skills,tools_known:details.tools,safety_knowledge:details.safety,preferred_work:details.preferred,onboarding_completed:true});
-  toast('Basic details saved');boot();
- }catch(err){toast(/onboarding|job_role|trade|phone|company_name|site_name|column/i.test(err.message)?'Database setup pending: onboarding.sql Supabase SQL Editor-il run cheyyu':err.message)}
+  toast('Basic details saved');
+/* Role Preview: sample data only, writes blocked, exit restores Admin */
+window.startRolePreview=label=>{
+ const dept=$('#previewDept')?.value||'Electrical';
+ if(!savedReal)savedReal={me,membership,company,data,currentPage};
+ loadDemo();
+ const perm=label==='Company Admin'?'admin':label==='Labour'?'worker':'supervisor';
+ const uid=label==='Labour'?'demo-w2':label==='Company Admin'?'demo-admin':'demo-w1';
+ me={...me,id:uid,job_role:label,trade:label==='Company Admin'?null:dept,designation:label,full_name:savedReal.me.full_name,email:savedReal.me.email};
+ membership={id:'preview-m',user_id:uid,role:perm,status:'approved',job_role:label};
+ rolePreview={label,dept};
+ const b=$('#rolePreviewBanner');b.classList.remove('hidden');
+ $('#rolePreviewText').textContent='Preview: '+label+(label==='Company Admin'?'':' · '+dept)+' · sample data';
+ rendered.clear();renderApp();switchTab('attendance');toast('Previewing as '+label);
+};
+window.exitRolePreview=async()=>{
+ rolePreview=null;$('#rolePreviewBanner').classList.add('hidden');
+ if(savedReal){({me,membership,company,data}=savedReal);savedReal=null}
+ if(PREVIEW){loadDemo();rendered.clear();renderApp();switchTab('settings')}
+ else{try{await loadData()}catch{} rendered.clear();renderApp();switchTab('settings')}
+ toast('Back to Company Admin');
+};
+boot();
+ }catch(err){toast(/onboarding|job_role|trade|phone|company_name|site_name|column/i.test(err.message)?'Database setup pending: run onboarding.sql in Supabase SQL Editor':err.message)}
 });
 /* Entry form: options first for every site trade, typing only for Other/custom */
 const ENTRY_OPTIONS={
@@ -635,7 +663,7 @@ function syncMaterialRows(){
 }
 const _renderEntryOptions=renderEntryOptions;
 renderEntryOptions=function(){_renderEntryOptions();syncMaterialRows()};
-$('#newEntryBtn').onclick=()=>{const f=$('#entryForm');f.reset();f.date.value=today();
+$('#newEntryBtn').onclick=()=>{const f=$('#entryForm');f.reset();f.date.value=today();f.date.max=today();
  Object.assign(entryState,{trade:isAdmin()?(myDept()||'General'):myDept(),activity:'',status:'Ongoing',manpower:2});
  entryState.materials.clear();entryState.machines.clear();entryState.needs.clear();entryState.remarks.clear();
  ['#activityCustom','#blockCustom','#areaCustom','#manpowerCustom','#machineCustom','#needCustom','#needQty','#remarkCustom'].forEach(s=>$(s).classList.add('hidden'));
@@ -646,7 +674,7 @@ $('#closeEntry').onclick=()=>$('#entryDialog').close();
 $('#addMaterial').onclick=()=>$('#materialRows').append(materialRow(''));
 $('#entryForm').addEventListener('submit',async e=>{e.preventDefault();const f=new FormData(e.target);
  const activity=entryState.activity==='Other'?$('#activityCustom').value.trim():entryState.activity;
- if(!activity)return toast('Work / activity select cheyyu');
+ if(!activity)return toast('Select work / activity');
  const block=$('#blockSelect').value==='Other'?$('#blockCustom').value.trim():$('#blockSelect').value;
  const area=$('#areaSelect').value==='Other'?$('#areaCustom').value.trim():$('#areaSelect').value;
  const manpower=entryState.manpower==='Other'?Number($('#manpowerCustom').value||0):entryState.manpower;
@@ -667,5 +695,27 @@ $('#entryForm').addEventListener('submit',async e=>{e.preventDefault();const f=n
   for(const item of needs)await rest('/requirements',{method:'POST',body:JSON.stringify({company_id:company.id,site_id:f.get('site'),requested_by:me.id,entry_id:entry.id,item,qty:$('#needQty').value.trim(),note:`From ${entryState.trade} daily entry`,status:'pending'})});
   $('#entryDialog').close();toast('Entry submitted for admin approval');reload('log');
  }catch(err){toast(err.message)}});
-if('serviceWorker' in navigator&&location.protocol.startsWith('http')){let refreshing=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(refreshing||sessionStorage.getItem('worklyra_sw29'))return;refreshing=true;sessionStorage.setItem('worklyra_sw29','1');location.reload()});navigator.serviceWorker.register('sw.js?v=29',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{})}
+if('serviceWorker' in navigator&&location.protocol.startsWith('http')){let refreshing=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(refreshing||sessionStorage.getItem('worklyra_sw32'))return;refreshing=true;sessionStorage.setItem('worklyra_sw32','1');location.reload()});navigator.serviceWorker.register('sw.js?v=32',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{})}
+
+/* Role Preview: sample data only, writes blocked, exit restores Admin */
+window.startRolePreview=label=>{
+ const dept=$('#previewDept')?.value||'Electrical';
+ if(!savedReal)savedReal={me,membership,company,data,currentPage};
+ loadDemo();
+ const perm=label==='Company Admin'?'admin':label==='Labour'?'worker':'supervisor';
+ const uid=label==='Labour'?'demo-w2':label==='Company Admin'?'demo-admin':'demo-w1';
+ me={...me,id:uid,job_role:label,trade:label==='Company Admin'?null:dept,designation:label,full_name:savedReal.me.full_name,email:savedReal.me.email};
+ membership={id:'preview-m',user_id:uid,role:perm,status:'approved',job_role:label};
+ rolePreview={label,dept};
+ const b=$('#rolePreviewBanner');b.classList.remove('hidden');
+ $('#rolePreviewText').textContent='Preview: '+label+(label==='Company Admin'?'':' · '+dept)+' · sample data';
+ rendered.clear();renderApp();switchTab('attendance');toast('Previewing as '+label);
+};
+window.exitRolePreview=async()=>{
+ rolePreview=null;$('#rolePreviewBanner').classList.add('hidden');
+ if(savedReal){({me,membership,company,data}=savedReal);savedReal=null}
+ if(PREVIEW){loadDemo();rendered.clear();renderApp();switchTab('settings')}
+ else{try{await loadData()}catch{} rendered.clear();renderApp();switchTab('settings')}
+ toast('Back to Company Admin');
+};
 boot();

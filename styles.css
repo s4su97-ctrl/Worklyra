@@ -567,3 +567,9 @@ body.dark .email-login-card input{background:#1d1d20}
 .cal-head{align-items:center}
 table th:nth-child(2),table td:nth-child(2){text-align:center}
 @media(max-width:380px){.chip-grid.dept-grid .opt-chip{font-size:10.5px}}
+
+/* Role preview banner v32 */
+.role-preview-banner{display:flex;align-items:center;gap:10px;margin:6px 12px 0;padding:8px 12px;border-radius:999px;background:linear-gradient(135deg,#6d28ff,#8b5cf6);color:#fff;font-size:12.5px;font-weight:750;box-shadow:0 10px 24px rgba(109,40,255,.30)}
+.role-preview-banner span{flex:1}
+.role-preview-banner button{min-height:32px;padding:5px 12px;border-radius:999px;background:#fff;color:#5b21b6;border:0;font-weight:850;font-size:12px}
+.toast{bottom:calc(112px + env(safe-area-inset-bottom));max-width:calc(100vw - 32px);text-align:center;z-index:60}
