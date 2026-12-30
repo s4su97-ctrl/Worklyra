@@ -67,7 +67,7 @@ async function loadData(){
 const memberName=id=>data.members.find(m=>m.user_id===id)?.profiles?.full_name||'';
 const memberEmp=id=>data.members.find(m=>m.user_id===id)?.employee_id||data.members.find(m=>m.user_id===id)?.profiles?.employee_id||'';
 const idBadge=id=>memberEmp(id)?` <span class="pill">ID ${esc(memberEmp(id))}</span>`:'';
-function show(view){['loginView','signupView','otpView','onboardingView','setupView','appView'].forEach(v=>$('#'+v).classList.toggle('hidden',v!==view))}
+function show(view){['loginView','onboardingView','setupView','appView'].forEach(v=>{const el=$('#'+v);if(el)el.classList.toggle('hidden',v!==view)})}
 
 function loadDemo(){
  const d=n=>{const x=new Date();x.setDate(x.getDate()-n);return `${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,'0')}-${String(x.getDate()).padStart(2,'0')}`};
@@ -121,39 +121,7 @@ async function boot(){
   await loadData();renderApp();show('appView');
  }catch(e){if(await refreshSession())return boot();toast(e.message);show('loginView')}
 }
-$('#authForm').addEventListener('submit',async e=>{
- e.preventDefault();const f=new FormData(e.target);
- try{const s=await auth('/token?grant_type=password',{method:'POST',body:JSON.stringify({email:String(f.get('email')||'').trim().toLowerCase(),password:f.get('password')})});
-  saveSession(s);await ensureProfile();toast('Welcome');boot();
- }catch(err){toast(err.message)}
-});
-$('#openSignup').onclick=()=>show('signupView');
-$('#backToLogin').onclick=()=>show('loginView');
 $('#googleLogin').onclick=()=>{location.href=SB+'/auth/v1/authorize?provider=google&redirect_to='+encodeURIComponent(location.origin+location.pathname)};
-let otpMode='phone';
-function openOtp(mode){otpMode=mode;$('#otpTitle').textContent=mode==='phone'?'Phone OTP login':'Email OTP login';$('#otpTargetLabel').firstChild.textContent=mode==='phone'?'Phone number':'Email';const t=$('#otpTarget');t.value='';t.placeholder=mode==='phone'?'+91XXXXXXXXXX':'you@company.com';t.type=mode==='phone'?'tel':'email';$('#otpCode').value='';show('otpView')}
-const _ph=$('#phoneOtpLogin');if(_ph)_ph.onclick=()=>openOtp('phone');
-$('#emailOtpLogin').onclick=()=>openOtp('email');
-$('#otpBack').onclick=()=>show('loginView');
-function otpTargetVal(){let v=$('#otpTarget').value.trim();if(otpMode==='phone'){v=v.replace(/[\s-]/g,'');if(/^[6-9]\d{9}$/.test(v))v='+91'+v}return v.toLowerCase()}
-$('#sendOtp').onclick=async()=>{const v=otpTargetVal();if(!v)return toast(otpMode==='phone'?'Phone number enter cheyyu':'Email enter cheyyu');
- try{await auth('/otp',{method:'POST',body:JSON.stringify(otpMode==='phone'?{phone:v,create_user:true}:{email:v,create_user:true})});toast('OTP ayachu. Code enter cheyyu.')}
- catch(err){toast(/rate limit/i.test(err.message)?'OTP limit kazhinju. Kurach kazhinju try cheyyu.':/not enabled|provider|unsupported|sms/i.test(err.message)?(otpMode==='phone'?'Phone OTP setup pending aanu. Email login use cheyyu.':'Email OTP setup pending aanu.'):err.message)}};
-$('#otpForm').addEventListener('submit',async e=>{e.preventDefault();const v=otpTargetVal(),token=$('#otpCode').value.trim();
- if(!v||!token)return toast('OTP code enter cheyyu');
- try{const s=await auth('/verify',{method:'POST',body:JSON.stringify(otpMode==='phone'?{type:'sms',phone:v,token}:{type:'email',email:v,token})});
-  saveSession(s);await ensureProfile();toast('Welcome');boot()}catch(err){toast(err.message)}});
-$('#signupForm').addEventListener('submit',async e=>{
- e.preventDefault();
- const f=new FormData(e.target),email=String(f.get('email')||'').trim().toLowerCase(),password=String(f.get('password')||'');
- if(!email||!password)return toast('Email + password enter cheyyu');
- if(password.length<6)return toast('Password minimum 6 characters venam');
- try{const s=await auth('/signup',{method:'POST',body:JSON.stringify({email,password,
-   data:{full_name:String(f.get('name')||'').trim(),employee_id:String(f.get('employeeId')||'').trim()}})});
-  if(s.access_token){saveSession(s);await ensureProfile(f.get('name'),f.get('employeeId'));toast('Account ready');boot()}
-  else{toast('Account created. Email-il confirmation link vannittundu, athu open cheythu login cheyyu.');show('loginView')}
- }catch(err){toast(/rate limit/i.test(err.message)?'Email limit kazhinju. Kurach kazhinju try cheyyu, allenkil admin Supabase-il Confirm email OFF cheyyanam.':err.message)}
-});
 async function logout(){if(PREVIEW)return toast('Preview mode aanu. Login setup naale.');try{await auth('/logout',{method:'POST'})}catch{}saveSession(null);me=company=membership=null;show('loginView')}
 $('#setupLogout').onclick=logout;$('#refreshSetup').onclick=boot;
 $('#createCompanyForm').addEventListener('submit',async e=>{
@@ -679,5 +647,5 @@ $('#entryForm').addEventListener('submit',async e=>{e.preventDefault();const f=n
   for(const item of needs)await rest('/requirements',{method:'POST',body:JSON.stringify({company_id:company.id,site_id:f.get('site'),requested_by:me.id,entry_id:entry.id,item,qty:$('#needQty').value.trim(),note:`From ${entryState.trade} daily entry`,status:'pending'})});
   $('#entryDialog').close();toast('Entry submitted for admin approval');reload('log');
  }catch(err){toast(err.message)}});
-if('serviceWorker' in navigator&&location.protocol.startsWith('http')){let refreshing=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(refreshing||sessionStorage.getItem('worklyra_sw27'))return;refreshing=true;sessionStorage.setItem('worklyra_sw27','1');location.reload()});navigator.serviceWorker.register('sw.js?v=27',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{})}
+if('serviceWorker' in navigator&&location.protocol.startsWith('http')){let refreshing=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(refreshing||sessionStorage.getItem('worklyra_sw28'))return;refreshing=true;sessionStorage.setItem('worklyra_sw28','1');location.reload()});navigator.serviceWorker.register('sw.js?v=28',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{})}
 boot();

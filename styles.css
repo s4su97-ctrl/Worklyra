@@ -534,3 +534,20 @@ label{font-size:12.5px;margin:10px 0}.field-label{font-size:12.5px}
 dialog{border-radius:24px}#entryForm{padding:16px}.dialog-head h3{font-size:20px}
 .field{margin:11px 0}
 table th,table td{padding:9px 7px}
+
+/* Login v28 — Google first/top, email login card lower */
+#loginView .login-card{margin-top:auto;margin-bottom:auto}
+.google-first{width:100%;min-height:56px;margin-top:18px;font-size:16px;font-weight:850;border-radius:999px;box-shadow:0 16px 34px rgba(109,40,255,.34)}
+.google-first .ic{width:22px;height:22px}
+.login-divider{display:flex;align-items:center;gap:10px;margin:18px 2px 12px;color:#8a8a94;font-size:11px;font-weight:750;letter-spacing:.04em;text-transform:uppercase}
+.login-divider::before,.login-divider::after{content:"";height:1px;flex:1;background:rgba(109,40,255,.16)}
+.email-login-card{margin-top:0;padding:14px 14px 12px;border:1px solid rgba(109,40,255,.14);border-radius:22px;background:rgba(239,234,255,.55);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+.email-login-card label:first-child{margin-top:0}
+.email-login-card input{background:rgba(255,255,255,.92)}
+.email-login-card .primary{width:100%}
+.login-alt-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.login-alt-row button{min-height:40px;font-size:13px;padding:7px 8px}
+body.dark .login-divider{color:#9a9aa3}
+body.dark .login-divider::before,body.dark .login-divider::after{background:rgba(255,255,255,.14)}
+body.dark .email-login-card{background:rgba(36,22,64,.55);border-color:rgba(255,255,255,.12)}
+body.dark .email-login-card input{background:#1d1d20}
