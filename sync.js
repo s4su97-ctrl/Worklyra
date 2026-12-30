@@ -71,12 +71,23 @@ window.syncConnect=()=>{
  if(window.google&&google.accounts&&google.accounts.oauth2)start();
  else{const sc=document.createElement('script');sc.src='https://accounts.google.com/gsi/client';
   sc.onload=start;sc.onerror=fallback;document.head.appendChild(sc)}};
-async function sheetsApi(path,opts={}){
+const syncSleep=ms=>new Promise(r=>setTimeout(r,ms));
+let _sheetLastWrite=0;
+async function sheetsApi(path,opts={},attempt=0){
  const tok=syncToken();
  if(!tok)throw new Error('Google Sheet connect cheyyanam (Settings → Connect Google Sheet)');
+ const isWrite=opts.method&&opts.method!=='GET';
+ if(isWrite){ /* throttle writes: Sheets quota is per-minute per user */
+  const wait=Math.max(0,1100-(Date.now()-_sheetLastWrite));
+  if(wait)await syncSleep(wait);
+  _sheetLastWrite=Date.now()}
  const r=await fetch('https://sheets.googleapis.com/v4/spreadsheets/'+path,
   {...opts,headers:{Authorization:'Bearer '+tok,'Content-Type':'application/json',...(opts.headers||{})}});
  const txt=await r.text();let body=null;try{body=txt?JSON.parse(txt):null}catch{body=txt}
+ if(r.status===429&&attempt<3){ /* quota: back off and retry same request */
+  const ra=Number(r.headers?.get?.('Retry-After'));
+  await syncSleep(ra>0?ra*1000:[5000,15000,30000][attempt]);
+  return sheetsApi(path,opts,attempt+1)}
  if(!r.ok){const detail=body?.error?.message||('Sheets error '+r.status);
   const reason=JSON.stringify(body?.error?.details||[])+' '+(body?.error?.status||'');
   const e=new Error(detail);e.status=r.status;
@@ -85,15 +96,29 @@ async function sheetsApi(path,opts={}){
   else if(r.status===401||/ACCESS_TOKEN_SCOPE_INSUFFICIENT|insufficient.*scope/i.test(reason+' '+detail)){
    syncClearToken();
    e.message='Sheets permission illa/expired — Reconnect Google tap cheythu permission allow cheyyu. ('+detail+')'}
+  else if(r.status===429)
+   e.message='Google Sheet quota kazhinju — 1 minute kazhinju Sync now veendum tap cheyyu.';
   else if(r.status===403)
    e.message='Sheet access permission illa — ee Google account-inu sheet edit permission undo ennu nokku. ('+detail+')';
   throw e}
  return body}
 const qTab=t=>"'"+String(t).replace(/'/g,"''")+"'";
 async function sheetValues(id,range){const r=await sheetsApi(`${id}/values/${encodeURIComponent(range)}`);return r.values||[]}
-async function sheetWrite(id,range,values){
- return sheetsApi(`${id}/values/${encodeURIComponent(range)}?valueInputOption=USER_ENTERED`,
-  {method:'PUT',body:JSON.stringify({range,values})})}
+/* ONE batchGet for every tab instead of a read per tab. */
+async function sheetBatchGet(id,ranges){
+ const qs=ranges.map(r=>'ranges='+encodeURIComponent(r)).join('&');
+ const r=await sheetsApi(`${id}/values:batchGet?${qs}`);
+ const out={};(r.valueRanges||[]).forEach((v,i)=>{out[ranges[i]]=v.values||[]});return out}
+/* ALL row/cell writes go through values:batchUpdate — 100 ranges per
+   request, never one write request per row (that blew the per-minute
+   write quota). Returns how many write requests were made. */
+async function sheetBatchWrite(id,updates){
+ let made=0;
+ for(let i=0;i<updates.length;i+=100){
+  await sheetsApi(`${id}/values:batchUpdate`,{method:'POST',
+   body:JSON.stringify({valueInputOption:'USER_ENTERED',data:updates.slice(i,i+100)})});
+  made++}
+ return made}
 async function sheetAppend(id,tab,values){
  return sheetsApi(`${id}/values/${encodeURIComponent(qTab(tab)+'!A:H')}:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,
   {method:'POST',body:JSON.stringify({values})})}
@@ -124,10 +149,14 @@ window.syncNow=async manual=>{
  try{
   const meta=await sheetsApi(id+'?fields=sheets.properties.title');
   const tabs=(meta.sheets||[]).map(s=>s.properties.title);
+  /* one batchGet reads every tab (log + stock) in a single request */
+  const tabRanges=tabs.map(t=>qTab(t)+'!A1:H2000');
+  const tabData=await sheetBatchGet(id,tabRanges);
+  const rowsOf=t=>tabData[qTab(t)+'!A1:H2000']||[];
   /* find log tab by header */
   let logTab=null,logRows=[];
   for(const t of tabs){if(/stock|requirement/i.test(t))continue;
-   const rows=await sheetValues(id,qTab(t)+'!A1:H2000');
+   const rows=rowsOf(t);
    const head=(rows[0]||[]).map(normS);
    if(head.includes('date')&&(head.includes('whatwork')||head.includes('workdone'))){logTab=t;logRows=rows;break}}
   if(!logTab)throw new Error('Log tab kandilla (Date / What work header venam)');
@@ -138,11 +167,12 @@ window.syncNow=async manual=>{
    cArea=col('sitearea','area','site'),cMat=col('usedmaterials','materialsused','materials');
   let cAtt=col('myattendance','attendance','shameemattendance'),cNames=col('workernames','workersnames');
   /* add sync columns G/H only if missing — existing A:F untouched */
+  const sheetUpdates=[]; /* every sheet write queues here, flushed as batch */
   const headRow=logRows[0].slice();
   if(cAtt<0){cAtt=Math.max(headRow.length,6);headRow[cAtt]='My attendance'}
   if(cNames<0){cNames=Math.max(headRow.length,cAtt+1);headRow[cNames]='Worker names'}
   if(headRow.length>logRows[0].length||headRow.some((v,i)=>v!==logRows[0][i]))
-   await sheetWrite(id,`${qTab(logTab)}!A1:${String.fromCharCode(65+headRow.length-1)}1`,[headRow]);
+   sheetUpdates.push({range:`${qTab(logTab)}!A1:${String.fromCharCode(65+headRow.length-1)}1`,values:[headRow]});
   const snap=c.snap||{};const newSnap={};
   let toApp=0,toSheet=0,conflicts=0,attApp=0,attSheet=0;
   const siteId=data.sites[0]?.id;if(!siteId)throw new Error('Aadyam oru site add cheyyu');
@@ -150,7 +180,7 @@ window.syncNow=async manual=>{
   for(const e of data.entries||[]){
    if(/^(Imported tab:|Workers attendance$)/.test(e.work_done||''))continue;
    appByKey.set(entryKey(e.entry_date,e.work_done,e.area),e)}
-  const sheetKeys=new Set();const sheetUpdates=[];const appends=[];
+  const sheetKeys=new Set();const appends=[];
   const myAtt={};for(const a of data.attendance||[])if(a.worker_id===me.id)myAtt[a.att_date]=a;
   const attByDateRow={};
   for(let i=1;i<logRows.length;i++){
@@ -239,12 +269,11 @@ window.syncNow=async manual=>{
     const row=r.slice();while(row.length<=cAtt)row.push('');row[cAtt]=mine.mark;
     sheetUpdates.push({range:`${qTab(logTab)}!${String.fromCharCode(65+cAtt)}${i+1}`,values:[[mine.mark]]});
     attSheet++}}
-  for(const u of sheetUpdates)await sheetWrite(id,u.range,u.values);
   /* stock two-way: Balance Stock balance column <-> app materials */
   let stockApp=0,stockSheet=0;
   const stockTab=tabs.find(t=>/balance stock/i.test(t))||tabs.find(t=>/stock/i.test(t)&&!/copy/i.test(t));
   if(stockTab){
-   const rows=await sheetValues(id,qTab(stockTab)+'!A1:H500');
+   const rows=rowsOf(stockTab);
    const sh=(rows[0]||[]).map(normS);
    const iItem=sh.indexOf('item'),iBal=sh.findIndex(h=>h.includes('balancestock'));
    if(iItem>=0&&iBal>=0){
@@ -268,8 +297,11 @@ window.syncNow=async manual=>{
       await rest(`/materials?id=eq.${m.id}`,{method:'PATCH',body:JSON.stringify({balance:bal})});
       stockApp++;newSnap[k]=sH;
      }else{
-      await sheetWrite(id,`${qTab(stockTab)}!${balCol}${i+1}`,[[Number(m.balance)]]);
+      sheetUpdates.push({range:`${qTab(stockTab)}!${balCol}${i+1}`,values:[[Number(m.balance)]]});
       stockSheet++;newSnap[k]=aH}}}}
+  /* flush ALL queued writes (header/log/attendance/stock) as batchUpdate:
+     normally a single write request for the whole sync */
+  await sheetBatchWrite(id,sheetUpdates);
   const cc=syncCfg();cc.link=link;cc.snap=newSnap;cc.pending=false;
   cc.lastSync=new Date().toISOString();syncSave(cc);
   await loadData();rendered.clear();renderApp();if(currentPage==='settings')switchTab('settings');
