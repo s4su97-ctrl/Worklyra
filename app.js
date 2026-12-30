@@ -942,27 +942,26 @@ function renderSmartMaterial(){
  box.querySelectorAll('[data-smart-id]').forEach(b=>b.onclick=()=>{const m=data.materials.find(x=>String(x.id)===b.dataset.smartId);if(m)addExactMaterial(m)});
  box.querySelectorAll('[data-smart-name]').forEach(b=>b.onclick=()=>addStandardMaterial(b.dataset.smartName));
 }
-function renderEntryOptions(){
- const o=ENTRY_OPTIONS[entryState.trade];
- const approved=(data.members||[]).filter(m=>m.status==='approved');
- const workerList=isSuper()?approved:approved.filter(m=>m.user_id===me?.id);
- renderChips('#workerChips',workerList.map(m=>m.user_id),x=>entryState.workers.has(x),x=>{toggleSet(entryState.workers,x);renderEntryOptions()},null);
- $$('#workerChips .opt-chip').forEach((b,i)=>{const m=workerList[i];if(m)b.textContent=(m.profiles?.full_name||'Member')+(memberEmp(m.user_id)?' · ID '+memberEmp(m.user_id):'')+' · '+memberRoleLabel(m)});
- const wh=$('#workerHint');if(wh)wh.textContent=entryState.workers.size?entryState.workers.size+' worker(s) selected · manpower auto':'Workers select cheythaal manpower auto aavum';
- const mh=$('#manpowerHint');if(mh)mh.textContent=entryState.workers.size?'— auto: '+entryState.workers.size:'';if(entryState.workers.size)entryState.manpower=entryState.workers.size;
- renderChips('#siteChips',data.sites.map(x=>x.id),x=>entryState.siteId===x,x=>{entryState.siteId=x;const sel=$('#siteSelect');if(sel)sel.value=x;renderEntryOptions()},null);
- $$('#siteChips .opt-chip').forEach((b,i)=>{if(data.sites[i])b.textContent=data.sites[i].name});
- renderChips('#blockChips',BLOCKS,x=>entryState.block===x,x=>{entryState.block=x;$('#blockCustom').classList.toggle('hidden',x!=='Other');renderEntryOptions()},null);
- renderChips('#areaChips',AREAS,x=>entryState.area===x,x=>{entryState.area=x;$('#areaCustom').classList.toggle('hidden',x!=='Other');renderEntryOptions()},null);
- renderChips('#tradeChips',isAdmin()?DEPARTMENTS:[myDept()],x=>entryState.trade===x,x=>{entryState.trade=x;entryState.activity='';entryState.materials.clear();entryState.machines.clear();entryState.needs.clear();entryState.remarks.clear();renderEntryOptions()},null);
- renderChips('#activityChips',o.activities,x=>entryState.activity===x,x=>{entryState.activity=x;$('#activityCustom').classList.toggle('hidden',x!=='Other');renderEntryOptions()});
- renderChips('#statusChips',STATUSES,x=>entryState.status===x,x=>{entryState.status=x;renderEntryOptions()},null);
- renderChips('#manpowerChips',[1,2,3,4,5,6,8,10],x=>entryState.manpower===x,x=>{entryState.manpower=x;$('#manpowerCustom').classList.toggle('hidden',x!=='Other');renderEntryOptions()});
- renderChips('#materialChips',o.materials,x=>entryState.materials.has(x),x=>{entryState.lastMaterialItem=x;const was=entryState.materials.has(x);toggleSet(entryState.materials,x);if(was)$$('.material-row').forEach(r=>{if(r.querySelector('.mat-name').value===x)r.remove()});renderEntryOptions();const nr=[...$$('.material-row')].find(r=>r.querySelector('.mat-name').value===x);if(nr&&!was)nr.querySelector('.mat-qty').focus()});
- renderChips('#machineChips',(isSuper()||['manager','engineer','supervisor','contractor'].includes(desigLevel(me?.designation)))?o.machines:o.machines.filter(x=>!HEAVY_TOOLS.includes(x)),x=>entryState.machines.has(x),x=>{toggleSet(entryState.machines,x);$('#machineCustom').classList.toggle('hidden',!entryState.machines.has('Other'));renderEntryOptions()});
- renderChips('#needChips',o.needs,x=>entryState.needs.has(x),x=>{toggleSet(entryState.needs,x);const custom=entryState.needs.has('Other');$('#needCustom').classList.toggle('hidden',!custom);$('#needQty').classList.toggle('hidden',entryState.needs.size===0);renderEntryOptions()});
- renderChips('#remarkChips',o.remarks,x=>entryState.remarks.has(x),x=>{toggleSet(entryState.remarks,x);$('#remarkCustom').classList.toggle('hidden',!entryState.remarks.has('Other'));renderEntryOptions()});
+const STD_MATERIALS={
+ Electrical:['4-way SPN DB','6-way SPN DB','12-way SPN DB','4-way TPN DB','6-way TPN DB','8-way TPN DB','12-way TPN DB','Ceiling Rose','Ceiling Fan','Exhaust Fan','Tube Light 10W','Tube Light 20W','Tube Light 40W','1.0 Sq.mm Wire','1.5 Sq.mm Wire','2.5 Sq.mm Wire','4 Sq.mm Wire','6 Sq.mm Wire','1-way Switch 6A','1-way Switch 10A','1-way Switch 16A','2-way Switch 6A','2-way Switch 10A','6A Socket','16A Socket','6/16A Socket','Bell Push','1 Module Plate','2 Module Plate','3 Module Plate','4 Module Plate','6 Module Plate','8 Module Plate','12 Module Plate','6A MCB','10A MCB','16A MCB','20A MCB','25A MCB','32A MCB','25A RCCB','40A RCCB','63A RCCB','20mm Conduit Pipe','25mm Conduit Pipe','32mm Conduit Pipe','Cable','Earthing Rod','Insulation Tape','Extension Rod','Lugs','Cable Gland']};
+function allEntryMaterials(){
+ const stock=(data.materials||[]).slice();
+ const std=STD_MATERIALS[entryState.trade]||(ENTRY_OPTIONS[entryState.trade]?.materials||[]);
+ const norm=x=>String(x).toLowerCase().replace(/[^a-z0-9]/g,'');
+ const seen=new Set(stock.map(m=>norm(m.name)));
+ const extra=std.filter(n=>!seen.has(norm(n))&&![...seen].some(k=>k.includes(norm(n)))).map(n=>({id:'',name:n,unit:autoUnit(n),balance:null}));
+ const order=n=>{const i=std.findIndex(s=>norm(s)===norm(n));return i<0?999:i};
+ return [...stock.map(m=>({id:m.id,name:m.name,unit:m.unit||autoUnit(m.name),balance:m.balance})),...extra]
+  .sort((a,b)=>order(a.name)-order(b.name)||a.name.localeCompare(b.name));
 }
+function renderMaterialGrid(){
+ const box=$('#materialGrid');if(!box)return;
+ const prev={};box.querySelectorAll('.mat-count').forEach(i=>{if(i.value)prev[i.dataset.name]=i.value});
+ box.innerHTML=allEntryMaterials().map(m=>`<label class="mat-count-field" data-search="${esc(m.name.toLowerCase())}"><span>${esc(m.name)} <small>(${esc(m.unit)})${m.balance!=null?' · stock '+esc(m.balance):''}</small></span><input class="mat-count" type="number" min="0" step="any" inputmode="decimal" data-name="${esc(m.name)}" data-unit="${esc(m.unit)}" data-id="${esc(m.id||'')}" value="${esc(prev[m.name]||'')}" placeholder="0"></label>`).join('');
+}
+function renderAdditionalRows(){const box=$('#additionalRows');if(!box||box.children.length)return;
+ box.innerHTML=[1,2,3,4].map(i=>`<div class="add-entry-row"><input class="add-name" placeholder="Material ${i}"><input class="add-qty" type="number" min="0" step="any" inputmode="decimal" placeholder="Count"><select class="add-unit"><option>Nos</option><option>Mtr</option><option>Box</option><option>Set</option><option>Kg</option><option>Ltr</option><option>Bag</option></select></div>`).join('')}
+function renderEntryOptions(){renderMaterialGrid();renderAdditionalRows();renderSmartMaterial()}
 function fillAreaSelects(){}
 
 /* Material details chodikkum: Make, Type/Variety, Specification, Count.
@@ -1042,43 +1041,45 @@ function syncMaterialRows(){
  $('#materialRows').innerHTML='';
  entryState.materials.forEach(name=>{if(name!=='Other')$('#materialRows').append(byName.get(name)||materialRow(name))});
  rows.forEach(r=>{if(!r.parentNode)$('#materialRows').append(r)});
- if(!$('#materialRows .material-row'))$('#materialRows').append(materialRow(''));
 }
-const _renderEntryOptions=renderEntryOptions;
-renderEntryOptions=function(){_renderEntryOptions();syncMaterialRows();renderSmartMaterial()};
-$('#activityCustom').addEventListener('input',()=>renderSmartMaterial());
+$('#matSearch')?.addEventListener('input',e=>{const q=e.target.value.toLowerCase().trim();$$('#materialGrid .mat-count-field').forEach(f=>f.classList.toggle('hidden',!!q&&!f.dataset.search.includes(q)))});
 $('#newEntryBtn').onclick=()=>{const f=$('#entryForm');f.reset();f.date.value=today();f.date.max=today();
- Object.assign(entryState,{trade:isAdmin()?(myDept()||'General'):myDept(),activity:'',status:'Ongoing',manpower:2,siteId:data.sites[0]?.id||'',block:'A Block',area:'Ground floor'});entryState.workers.clear();if(me?.id)entryState.workers.add(me.id);
- entryState.materials.clear();entryState.machines.clear();entryState.needs.clear();entryState.remarks.clear();
- ['#activityCustom','#blockCustom','#areaCustom','#manpowerCustom','#machineCustom','#needCustom','#needQty','#remarkCustom'].forEach(s=>$(s).classList.add('hidden'));
+ Object.assign(entryState,{trade:isAdmin()?(myDept()||'General'):myDept(),activity:'',status:'Ongoing',manpower:0,siteId:data.sites[0]?.id||'',block:'',area:''});
+ entryState.workers.clear();if(me?.id)entryState.workers.add(me.id);
+ entryState.materials.clear();entryState.machines.clear();entryState.needs.clear();entryState.remarks.clear();entryState.lastMaterialItem='';
  $('#siteSelect').innerHTML=data.sites.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('');
- fillAreaSelects();$('#materialRows').innerHTML='';renderEntryOptions();
+ $('#materialRows').innerHTML='';renderEntryOptions();
  $('#entryDialog').showModal()};
 $('#closeEntry').onclick=()=>$('#entryDialog').close();
 $('#addMaterial').onclick=()=>{const r=materialRow('');$('#materialRows').append(r);r.querySelector('.mat-name').focus()};
+function collectEntryMaterials(){
+ const grid=$$('#materialGrid .mat-count').filter(i=>Number(i.value)>0).map(i=>({material_name:i.dataset.name,qty:Number(i.value),unit:i.dataset.unit,stock_id:i.dataset.id||null}));
+ const free=$$('.material-row').map(r=>({material_name:materialDetailName(r),qty:Number(r.querySelector('.mat-qty').value||0),unit:r.querySelector('.mat-unit').value,stock_id:r.querySelector('.mat-name').dataset.id||null})).filter(m=>m.material_name&&m.qty>0);
+ const add=$$('#additionalRows .add-entry-row').map(r=>({material_name:r.querySelector('.add-name').value.trim(),qty:Number(r.querySelector('.add-qty').value||0),unit:r.querySelector('.add-unit').value,stock_id:null})).filter(m=>m.material_name&&m.qty>0);
+ return [...grid,...free,...add];
+}
 $('#entryForm').addEventListener('submit',async e=>{e.preventDefault();const f=new FormData(e.target);
- const activity=entryState.activity==='Other'?$('#activityCustom').value.trim():entryState.activity;
- if(!activity)return toast('Select work / activity');
- const block=entryState.block==='Other'?$('#blockCustom').value.trim():entryState.block;
- const area=entryState.area==='Other'?$('#areaCustom').value.trim():entryState.area;
- const manpower=entryState.workers.size||(entryState.manpower==='Other'?Number($('#manpowerCustom').value||0):entryState.manpower);
+ const activity=$('#workDone').value.trim();
+ if(!activity)return toast('എന്ത് പണി ചെയ്തു എന്ന് type cheyyu');
+ const bf=$('#blockFloor').value.trim();const block=bf;const area='';
+ entryState.status=$('#statusSelect').value;
+ const manpower=Number($('#workersCount').value||0);
  const ambiguous=$$('.material-row').map(r=>r.querySelector('.mat-name')).find(el=>{const n=el.value.trim();return n&&!el.dataset.id&&data.materials.filter(m=>m.name.toLowerCase().includes(n.toLowerCase())).length>1});
  if(ambiguous)return toast('Exact stock material touch cheythu select cheyyu: '+ambiguous.value);
  const noQty=$$('.material-row').find(r=>r.querySelector('.mat-name').value.trim()&&!(Number(r.querySelector('.mat-qty').value)>0));
  if(noQty){noQty.querySelector('.mat-qty').focus();return toast('Count kodukku: '+noQty.querySelector('.mat-name').value.trim()+' — '+noQty.querySelector('.mat-unit').value+' ethra?')}
  const remarks=[...entryState.remarks].filter(x=>x!=='Other'&&x!=='No remarks');
  const workerTag=entryState.workers.size?'[workers]'+[...entryState.workers].map(id=>{const m=data.members.find(x=>x.user_id===id);return (m?.profiles?.full_name||me.full_name)+'|'+(memberEmp(id)||'')+'|present'}).join(';')+'[/workers]':'';
- if(entryState.remarks.has('Other')&&$('#remarkCustom').value.trim())remarks.push($('#remarkCustom').value.trim());
+ if($('#remarkText').value.trim())remarks.push($('#remarkText').value.trim());
  if(guestMode){
-  const mats=$$('.material-row').map(r=>{const name=materialDetailName(r);
-   return{material_name:name,qty:Number(r.querySelector('.mat-qty').value||0),unit:r.querySelector('.mat-unit').value}}).filter(m=>m.material_name&&m.qty>0);
+  const mats=collectEntryMaterials();
   const macs=[...entryState.machines].filter(x=>x!=='Other');
   if(entryState.machines.has('Other')&&$('#machineCustom').value.trim())macs.push($('#machineCustom').value.trim());
   const needs=[...entryState.needs].filter(x=>x!=='Other');
   if(entryState.needs.has('Other')&&$('#needCustom').value.trim())needs.push($('#needCustom').value.trim());
   const g=guestStore();g.entries=g.entries||[];
   g.entries.unshift({id:'guest-e-'+Date.now(),entry_date:f.get('date'),block,area,work_done:`${entryState.trade} — ${activity}`,
-   work_status:entryState.status,manpower,remarks:[workerTag,...remarks,...(needs.length?['Needs: '+needs.join(', ')+($('#needQty').value.trim()?' ('+$('#needQty').value.trim()+')':'')]:[])].join(' · '),
+   work_status:entryState.status,manpower,remarks:[workerTag,...remarks,...(needs.length?['Needs: '+needs.join(', ')+(''?' ('+''+')':'')]:[])].join(' · '),
    entry_materials:mats,entry_machines:macs.map(machine_name=>({machine_name}))});
   saveGuestStore(g);guestStockAdjust(mats,-1);loadGuestData();$('#entryDialog').close();toast('Saved · stock deducted (this phone)');rendered.clear();renderApp();switchTab('log');return;
  }
@@ -1086,8 +1087,7 @@ $('#entryForm').addEventListener('submit',async e=>{e.preventDefault();const f=n
    company_id:company.id,site_id:f.get('site'),worker_id:me.id,entry_date:f.get('date'),block,area,
    work_done:`${entryState.trade} — ${activity}`,work_status:entryState.status,manpower,remarks:[workerTag,...remarks].filter(Boolean).join(' · '),approval:'pending'})});
   const entry=rows[0];
-  const mats=$$('.material-row').map(r=>{const name=materialDetailName(r);const stock=data.materials.find(m=>String(m.id)===r.querySelector('.mat-name').dataset.id)||exactStock(r.querySelector('.mat-name').value.trim());
-   return{entry_id:entry.id,material_id:stock?stock.id:null,material_name:name,qty:Number(r.querySelector('.mat-qty').value||0),unit:r.querySelector('.mat-unit').value}}).filter(m=>m.material_name&&m.qty>0);
+  const mats=collectEntryMaterials().map(m=>{const stock=data.materials.find(x=>String(x.id)===String(m.stock_id))||exactStock(m.material_name.replace(/ \(Make:.*\)$/,''));return{entry_id:entry.id,material_id:stock?stock.id:null,material_name:m.material_name,qty:m.qty,unit:m.unit}});
   for(const m of mats)if(!m.material_id){try{const created=await rest('/materials?on_conflict=company_id,site_id,name',
     {method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=representation'},
      body:JSON.stringify({company_id:company.id,site_id:f.get('site'),name:m.material_name.replace(/ \(Make:.*\)$/,''),unit:m.unit,balance:0,low_threshold:0})});
@@ -1099,10 +1099,10 @@ $('#entryForm').addEventListener('submit',async e=>{e.preventDefault();const f=n
   if(macs.length)await rest('/entry_machines',{method:'POST',body:JSON.stringify(macs.map(machine_name=>({entry_id:entry.id,machine_name})))});
   const needs=[...entryState.needs].filter(x=>x!=='Other');
   if(entryState.needs.has('Other')&&$('#needCustom').value.trim())needs.push($('#needCustom').value.trim());
-  for(const item of needs)await rest('/requirements',{method:'POST',body:JSON.stringify({company_id:company.id,site_id:f.get('site'),requested_by:me.id,entry_id:entry.id,item,qty:$('#needQty').value.trim(),note:`From ${entryState.trade} daily entry`,status:'pending'})});
+  for(const item of needs)await rest('/requirements',{method:'POST',body:JSON.stringify({company_id:company.id,site_id:f.get('site'),requested_by:me.id,entry_id:entry.id,item,qty:'',note:`From ${entryState.trade} daily entry`,status:'pending'})});
   $('#entryDialog').close();toast(isAdmin()?'Entry saved · stock auto deducted':'Entry submitted for admin approval');reload('log');if(window.syncSoon)syncSoon();
  }catch(err){toast(err.message)}});
-if('serviceWorker' in navigator&&location.protocol.startsWith('http')){let refreshing=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(refreshing||sessionStorage.getItem('worklyra_sw52'))return;refreshing=true;sessionStorage.setItem('worklyra_sw52','1');location.reload()});navigator.serviceWorker.register('sw.js?v=52',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{})}
+if('serviceWorker' in navigator&&location.protocol.startsWith('http')){let refreshing=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(refreshing||sessionStorage.getItem('worklyra_sw53'))return;refreshing=true;sessionStorage.setItem('worklyra_sw53','1');location.reload()});navigator.serviceWorker.register('sw.js?v=53',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{})}
 
 /* Role Preview: sample data only, writes blocked, exit restores Admin */
 window.startRolePreview=label=>{
