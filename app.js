@@ -858,7 +858,7 @@ const AREAS=['Ground floor','1st floor','2nd floor','3rd floor','4th floor','Ter
 const BLOCKS=['A Block','B Block','C Block','Main Block','TQ Block','Hostel Block','Office Block','Other'];
 const STATUSES=['Ongoing','Completed','Pending','Blocked'];
 const REMARKS=['Work completed','Work in progress','Material shortage','Labour shortage','Waiting for approval','Waiting for drawing','Power / water issue','Weather issue','Safety issue','Inspection pending','No remarks','Other'];
-const entryState={trade:'General',activity:'',status:'Ongoing',manpower:2,materials:new Set(),machines:new Set(),needs:new Set(),remarks:new Set()};
+const entryState={trade:'General',activity:'',status:'Ongoing',manpower:2,siteId:'',block:'A Block',area:'Ground floor',workers:new Set(),materials:new Set(),machines:new Set(),needs:new Set(),remarks:new Set()};
 function chip(label,selected,fn,other=false){const b=document.createElement('button');b.type='button';b.className='opt-chip'+(selected?' selected':'')+(other?' other':'');b.textContent=label;b.onclick=fn;return b}
 function renderChips(id,items,isSel,onPick,otherLabel='Other'){const box=$(id);box.innerHTML='';items.forEach(x=>box.append(chip(x,isSel(x),()=>onPick(x))));if(otherLabel)box.append(chip(otherLabel,isSel('Other'),()=>onPick('Other'),true))}
 function toggleSet(set,x){set.has(x)?set.delete(x):set.add(x)}
@@ -881,14 +881,15 @@ const SMART_RULES=[
 ];
 function smartStockOptions(){
  const act=entryState.activity==='Other'?($('#activityCustom')?.value||''):entryState.activity;
- const rule=SMART_RULES.find(r=>r[0].test(act||''));
+ const typed=[...document.querySelectorAll('.mat-name')].map(x=>x.value).filter(x=>x&&!/\d/.test(x)).join(' ');
+ const rule=SMART_RULES.find(r=>r[0].test(act||''))||SMART_RULES.find(r=>r[0].test(typed||''));
  if(!rule)return null;
  const opts=data.materials.filter(m=>rule[2].test(m.name)).sort((a,b)=>Number(b.balance||0)-Number(a.balance||0));
  return{question:rule[1],opts};
 }
 function addExactMaterial(stock){
  let row=[...$$('.material-row')].find(r=>r.querySelector('.mat-name').dataset.id===String(stock.id));
- if(!row){row=materialRow(stock.name,stock);$('#materialRows').append(row)}
+ if(!row){const empty=[...$$('.material-row')].find(r=>!r.querySelector('.mat-name').value.trim());row=materialRow(stock.name,stock);if(empty)empty.replaceWith(row);else $('#materialRows').append(row)}
  row.querySelector('.mat-qty').focus();row.querySelector('.mat-qty').select();
  renderSmartMaterial();
 }
@@ -902,21 +903,26 @@ function renderSmartMaterial(){
 }
 function renderEntryOptions(){
  const o=ENTRY_OPTIONS[entryState.trade];
+ const approved=(data.members||[]).filter(m=>m.status==='approved');
+ const workerList=isSuper()?approved:approved.filter(m=>m.user_id===me?.id);
+ renderChips('#workerChips',workerList.map(m=>m.user_id),x=>entryState.workers.has(x),x=>{toggleSet(entryState.workers,x);renderEntryOptions()},null);
+ $$('#workerChips .opt-chip').forEach((b,i)=>{const m=workerList[i];if(m)b.textContent=(m.profiles?.full_name||'Member')+(memberEmp(m.user_id)?' · ID '+memberEmp(m.user_id):'')+' · '+memberRoleLabel(m)});
+ const wh=$('#workerHint');if(wh)wh.textContent=entryState.workers.size?entryState.workers.size+' worker(s) selected · manpower auto':'Workers select cheythaal manpower auto aavum';
+ const mh=$('#manpowerHint');if(mh)mh.textContent=entryState.workers.size?'— auto: '+entryState.workers.size:'';if(entryState.workers.size)entryState.manpower=entryState.workers.size;
+ renderChips('#siteChips',data.sites.map(x=>x.id),x=>entryState.siteId===x,x=>{entryState.siteId=x;const sel=$('#siteSelect');if(sel)sel.value=x;renderEntryOptions()},null);
+ $$('#siteChips .opt-chip').forEach((b,i)=>{if(data.sites[i])b.textContent=data.sites[i].name});
+ renderChips('#blockChips',BLOCKS,x=>entryState.block===x,x=>{entryState.block=x;$('#blockCustom').classList.toggle('hidden',x!=='Other');renderEntryOptions()},null);
+ renderChips('#areaChips',AREAS,x=>entryState.area===x,x=>{entryState.area=x;$('#areaCustom').classList.toggle('hidden',x!=='Other');renderEntryOptions()},null);
  renderChips('#tradeChips',isAdmin()?DEPARTMENTS:[myDept()],x=>entryState.trade===x,x=>{entryState.trade=x;entryState.activity='';entryState.materials.clear();entryState.machines.clear();entryState.needs.clear();entryState.remarks.clear();renderEntryOptions()},null);
  renderChips('#activityChips',o.activities,x=>entryState.activity===x,x=>{entryState.activity=x;$('#activityCustom').classList.toggle('hidden',x!=='Other');renderEntryOptions()});
  renderChips('#statusChips',STATUSES,x=>entryState.status===x,x=>{entryState.status=x;renderEntryOptions()},null);
  renderChips('#manpowerChips',[1,2,3,4,5,6,8,10],x=>entryState.manpower===x,x=>{entryState.manpower=x;$('#manpowerCustom').classList.toggle('hidden',x!=='Other');renderEntryOptions()});
- renderChips('#materialChips',o.materials,x=>entryState.materials.has(x),x=>{toggleSet(entryState.materials,x);renderEntryOptions()});
+ renderChips('#materialChips',o.materials,x=>entryState.materials.has(x),x=>{const was=entryState.materials.has(x);toggleSet(entryState.materials,x);if(was)$$('.material-row').forEach(r=>{if(r.querySelector('.mat-name').value===x)r.remove()});renderEntryOptions();const nr=[...$$('.material-row')].find(r=>r.querySelector('.mat-name').value===x);if(nr&&!was)nr.querySelector('.mat-qty').focus()});
  renderChips('#machineChips',(isSuper()||['manager','engineer','supervisor','contractor'].includes(desigLevel(me?.designation)))?o.machines:o.machines.filter(x=>!HEAVY_TOOLS.includes(x)),x=>entryState.machines.has(x),x=>{toggleSet(entryState.machines,x);$('#machineCustom').classList.toggle('hidden',!entryState.machines.has('Other'));renderEntryOptions()});
  renderChips('#needChips',o.needs,x=>entryState.needs.has(x),x=>{toggleSet(entryState.needs,x);const custom=entryState.needs.has('Other');$('#needCustom').classList.toggle('hidden',!custom);$('#needQty').classList.toggle('hidden',entryState.needs.size===0);renderEntryOptions()});
  renderChips('#remarkChips',o.remarks,x=>entryState.remarks.has(x),x=>{toggleSet(entryState.remarks,x);$('#remarkCustom').classList.toggle('hidden',!entryState.remarks.has('Other'));renderEntryOptions()});
 }
-function fillAreaSelects(){
- $('#blockSelect').innerHTML=BLOCKS.map(x=>`<option>${esc(x)}</option>`).join('');
- $('#areaSelect').innerHTML=AREAS.map(x=>`<option>${esc(x)}</option>`).join('');
- $('#blockSelect').onchange=e=>$('#blockCustom').classList.toggle('hidden',e.target.value!=='Other');
- $('#areaSelect').onchange=e=>$('#areaCustom').classList.toggle('hidden',e.target.value!=='Other');
-}
+function fillAreaSelects(){}
 function autoUnit(name){const n=String(name||'').toLowerCase();
  const stock=matchStock(name);if(stock&&stock.unit)return stock.unit;
  if(/wire|cable|conduit|pipe|duct|copper piping/.test(n))return'Mtr';
@@ -930,57 +936,60 @@ function materialRow(name='',stockArg=null){const div=document.createElement('di
  const stock=stockArg||exactStock(name);const unit=stock?.unit||autoUnit(name);
  const units=[...new Set([unit,...ENTRY_OPTIONS[entryState.trade].units,'Nos','Mtr'])];
  div.innerHTML=`<input class="mat-name" placeholder="Type / touch stock material" value="${esc(name)}" data-id="${stock?esc(stock.id):''}" autocomplete="off">
- <input class="mat-qty" type="number" min="0" step="any" value="1" aria-label="Quantity" placeholder="${unit==='Mtr'?'Meters':'Count'}">
+ <input class="mat-qty" type="number" min="0" step="any" value="" aria-label="Quantity" placeholder="${unit==='Mtr'?'How many metres?':'How many? '+unit}">
  <select class="mat-unit" aria-label="Unit (editable)">${units.map(u=>`<option ${unit===u?'selected':''}>${u}</option>`).join('')}</select>
  <button type="button" aria-label="Remove">✕</button><div class="mat-balance">${stock?`Stock: ${esc(stock.balance??0)} ${esc(stock.unit||'Nos')} · exact material selected`:''}</div><div class="mat-suggest hidden"></div>`;
  const nameEl=div.querySelector('.mat-name'),qtyEl=div.querySelector('.mat-qty'),unitEl=div.querySelector('.mat-unit'),sug=div.querySelector('.mat-suggest'),bal=div.querySelector('.mat-balance');
- const choose=m=>{nameEl.value=m.name;nameEl.dataset.id=m.id;unitEl.value=m.unit||autoUnit(m.name);qtyEl.placeholder=unitEl.value==='Mtr'?'Meters':'Count';bal.textContent=`Stock: ${m.balance??0} ${m.unit||'Nos'} · exact material selected`;sug.classList.add('hidden');qtyEl.focus();qtyEl.select();renderSmartMaterial()};
+ const choose=m=>{nameEl.value=m.name;nameEl.dataset.id=m.id;unitEl.value=m.unit||autoUnit(m.name);qtyEl.placeholder=unitEl.value==='Mtr'?'How many metres?':'How many? '+unitEl.value;bal.textContent=`Stock: ${m.balance??0} ${m.unit||'Nos'} · exact material selected`;sug.classList.add('hidden');qtyEl.focus();qtyEl.select();renderSmartMaterial()};
  const showSuggest=()=>{const q=nameEl.value.toLowerCase().trim();
   const smart=smartStockOptions();
-  let list=data.materials.filter(m=>!q||m.name.toLowerCase().includes(q));
+  let list=data.materials.filter(m=>!q||m.name.toLowerCase().includes(q)||q.split(/\s+/).every(t=>m.name.toLowerCase().includes(t)));
   if(smart)list.sort((a,b)=>(smart.opts.includes(b)-smart.opts.includes(a))||Number(b.balance||0)-Number(a.balance||0));
   list=list.slice(0,12);
   sug.innerHTML=list.length?list.map(m=>`<button type="button" data-id="${esc(m.id)}"><span>${esc(m.name)}</span><small>${esc(m.balance??0)} ${esc(m.unit||'Nos')}</small></button>`).join(''):'<button type="button" disabled>No stock match — new material aayi add aavum</button>';
   sug.classList.remove('hidden');
   sug.querySelectorAll('[data-id]').forEach(b=>b.onmousedown=e=>{e.preventDefault();const m=data.materials.find(x=>String(x.id)===b.dataset.id);if(m)choose(m)});};
- unitEl.onchange=()=>{unitEl.dataset.manual='1';qtyEl.placeholder=unitEl.value==='Mtr'?'Meters':'Count'};
+ unitEl.onchange=()=>{unitEl.dataset.manual='1';qtyEl.placeholder=unitEl.value==='Mtr'?'How many metres?':'How many? '+unitEl.value};
  nameEl.onfocus=showSuggest;
  nameEl.onblur=()=>setTimeout(()=>sug.classList.add('hidden'),180);
  nameEl.oninput=()=>{const exact=exactStock(nameEl.value);nameEl.dataset.id=exact?exact.id:'';bal.textContent=exact?`Stock: ${exact.balance??0} ${exact.unit||'Nos'} · exact material selected`:'';
   if(!unitEl.dataset.manual){const u=exact?.unit||autoUnit(nameEl.value);
    if(![...unitEl.options].some(o=>o.value===u))unitEl.add(new Option(u,u));
-   unitEl.value=u;qtyEl.placeholder=u==='Mtr'?'Meters':'Count'}
+   unitEl.value=u;qtyEl.placeholder=u==='Mtr'?'How many metres?':'How many? '+u;bal.textContent=exact?bal.textContent:('Count medium suggest: '+u+(u==='Mtr'?' — wire/cable/pipe metre-il':''))}
   showSuggest();renderSmartMaterial()};
  div.querySelector('button').onclick=()=>{div.remove();renderSmartMaterial()};return div}
 function syncMaterialRows(){
- const existing=new Map($$('#materialRows .material-row').map(r=>[r.querySelector('.mat-name').dataset.id||r.querySelector('.mat-name').value,r]));
- const exactRows=[...existing.values()].filter(r=>r.querySelector('.mat-name').dataset.id);
+ const rows=$$('#materialRows .material-row');
+ const byName=new Map(rows.map(r=>[r.querySelector('.mat-name').value,r]));
  $('#materialRows').innerHTML='';
- entryState.materials.forEach(name=>{if(name!=='Other')$('#materialRows').append(existing.get(name)||materialRow(name))});
- if(entryState.materials.has('Other'))$('#materialRows').append(existing.get('')||materialRow(''));
- exactRows.forEach(r=>{if(!r.parentNode)$('#materialRows').append(r)});
+ entryState.materials.forEach(name=>{if(name!=='Other')$('#materialRows').append(byName.get(name)||materialRow(name))});
+ rows.forEach(r=>{if(!r.parentNode)$('#materialRows').append(r)});
+ if(!$('#materialRows .material-row'))$('#materialRows').append(materialRow(''));
 }
 const _renderEntryOptions=renderEntryOptions;
 renderEntryOptions=function(){_renderEntryOptions();syncMaterialRows();renderSmartMaterial()};
 $('#activityCustom').addEventListener('input',()=>renderSmartMaterial());
 $('#newEntryBtn').onclick=()=>{const f=$('#entryForm');f.reset();f.date.value=today();f.date.max=today();
- Object.assign(entryState,{trade:isAdmin()?(myDept()||'General'):myDept(),activity:'',status:'Ongoing',manpower:2});
+ Object.assign(entryState,{trade:isAdmin()?(myDept()||'General'):myDept(),activity:'',status:'Ongoing',manpower:2,siteId:data.sites[0]?.id||'',block:'A Block',area:'Ground floor'});entryState.workers.clear();if(me?.id)entryState.workers.add(me.id);
  entryState.materials.clear();entryState.machines.clear();entryState.needs.clear();entryState.remarks.clear();
  ['#activityCustom','#blockCustom','#areaCustom','#manpowerCustom','#machineCustom','#needCustom','#needQty','#remarkCustom'].forEach(s=>$(s).classList.add('hidden'));
  $('#siteSelect').innerHTML=data.sites.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('');
  fillAreaSelects();$('#materialRows').innerHTML='';renderEntryOptions();
  $('#entryDialog').showModal()};
 $('#closeEntry').onclick=()=>$('#entryDialog').close();
-$('#addMaterial').onclick=()=>$('#materialRows').append(materialRow(''));
+$('#addMaterial').onclick=()=>{const r=materialRow('');$('#materialRows').append(r);r.querySelector('.mat-name').focus()};
 $('#entryForm').addEventListener('submit',async e=>{e.preventDefault();const f=new FormData(e.target);
  const activity=entryState.activity==='Other'?$('#activityCustom').value.trim():entryState.activity;
  if(!activity)return toast('Select work / activity');
- const block=$('#blockSelect').value==='Other'?$('#blockCustom').value.trim():$('#blockSelect').value;
- const area=$('#areaSelect').value==='Other'?$('#areaCustom').value.trim():$('#areaSelect').value;
- const manpower=entryState.manpower==='Other'?Number($('#manpowerCustom').value||0):entryState.manpower;
+ const block=entryState.block==='Other'?$('#blockCustom').value.trim():entryState.block;
+ const area=entryState.area==='Other'?$('#areaCustom').value.trim():entryState.area;
+ const manpower=entryState.workers.size||(entryState.manpower==='Other'?Number($('#manpowerCustom').value||0):entryState.manpower);
  const ambiguous=$$('.material-row').map(r=>r.querySelector('.mat-name')).find(el=>{const n=el.value.trim();return n&&!el.dataset.id&&data.materials.filter(m=>m.name.toLowerCase().includes(n.toLowerCase())).length>1});
  if(ambiguous)return toast('Exact stock material touch cheythu select cheyyu: '+ambiguous.value);
+ const noQty=$$('.material-row').find(r=>r.querySelector('.mat-name').value.trim()&&!(Number(r.querySelector('.mat-qty').value)>0));
+ if(noQty){noQty.querySelector('.mat-qty').focus();return toast('Count kodukku: '+noQty.querySelector('.mat-name').value.trim()+' — '+noQty.querySelector('.mat-unit').value+' ethra?')}
  const remarks=[...entryState.remarks].filter(x=>x!=='Other'&&x!=='No remarks');
+ const workerTag=entryState.workers.size?'[workers]'+[...entryState.workers].map(id=>{const m=data.members.find(x=>x.user_id===id);return (m?.profiles?.full_name||me.full_name)+'|'+(memberEmp(id)||'')+'|present'}).join(';')+'[/workers]':'';
  if(entryState.remarks.has('Other')&&$('#remarkCustom').value.trim())remarks.push($('#remarkCustom').value.trim());
  if(guestMode){
   const mats=$$('.material-row').map(r=>{const name=r.querySelector('.mat-name').value.trim();
@@ -991,13 +1000,13 @@ $('#entryForm').addEventListener('submit',async e=>{e.preventDefault();const f=n
   if(entryState.needs.has('Other')&&$('#needCustom').value.trim())needs.push($('#needCustom').value.trim());
   const g=guestStore();g.entries=g.entries||[];
   g.entries.unshift({id:'guest-e-'+Date.now(),entry_date:f.get('date'),block,area,work_done:`${entryState.trade} — ${activity}`,
-   work_status:entryState.status,manpower,remarks:[...remarks,...(needs.length?['Needs: '+needs.join(', ')+($('#needQty').value.trim()?' ('+$('#needQty').value.trim()+')':'')]:[])].join(' · '),
+   work_status:entryState.status,manpower,remarks:[workerTag,...remarks,...(needs.length?['Needs: '+needs.join(', ')+($('#needQty').value.trim()?' ('+$('#needQty').value.trim()+')':'')]:[])].join(' · '),
    entry_materials:mats,entry_machines:macs.map(machine_name=>({machine_name}))});
   saveGuestStore(g);guestStockAdjust(mats,-1);loadGuestData();$('#entryDialog').close();toast('Saved · stock deducted (this phone)');rendered.clear();renderApp();switchTab('log');return;
  }
  try{const rows=await rest('/daily_entries',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify({
    company_id:company.id,site_id:f.get('site'),worker_id:me.id,entry_date:f.get('date'),block,area,
-   work_done:`${entryState.trade} — ${activity}`,work_status:entryState.status,manpower,remarks:remarks.join(' · '),approval:'pending'})});
+   work_done:`${entryState.trade} — ${activity}`,work_status:entryState.status,manpower,remarks:[workerTag,...remarks].filter(Boolean).join(' · '),approval:'pending'})});
   const entry=rows[0];
   const mats=$$('.material-row').map(r=>{const name=r.querySelector('.mat-name').value.trim();const stock=data.materials.find(m=>String(m.id)===r.querySelector('.mat-name').dataset.id)||exactStock(name);
    return{entry_id:entry.id,material_id:stock?stock.id:null,material_name:name,qty:Number(r.querySelector('.mat-qty').value||0),unit:r.querySelector('.mat-unit').value}}).filter(m=>m.material_name&&m.qty>0);
@@ -1015,7 +1024,7 @@ $('#entryForm').addEventListener('submit',async e=>{e.preventDefault();const f=n
   for(const item of needs)await rest('/requirements',{method:'POST',body:JSON.stringify({company_id:company.id,site_id:f.get('site'),requested_by:me.id,entry_id:entry.id,item,qty:$('#needQty').value.trim(),note:`From ${entryState.trade} daily entry`,status:'pending'})});
   $('#entryDialog').close();toast(isAdmin()?'Entry saved · stock auto deducted':'Entry submitted for admin approval');reload('log');if(window.syncSoon)syncSoon();
  }catch(err){toast(err.message)}});
-if('serviceWorker' in navigator&&location.protocol.startsWith('http')){let refreshing=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(refreshing||sessionStorage.getItem('worklyra_sw46'))return;refreshing=true;sessionStorage.setItem('worklyra_sw46','1');location.reload()});navigator.serviceWorker.register('sw.js?v=46',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{})}
+if('serviceWorker' in navigator&&location.protocol.startsWith('http')){let refreshing=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(refreshing||sessionStorage.getItem('worklyra_sw51'))return;refreshing=true;sessionStorage.setItem('worklyra_sw51','1');location.reload()});navigator.serviceWorker.register('sw.js?v=51',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{})}
 
 /* Role Preview: sample data only, writes blocked, exit restores Admin */
 window.startRolePreview=label=>{
