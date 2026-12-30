@@ -129,7 +129,29 @@ async function boot(){
   await loadData();renderApp();show('appView');
  }catch(e){if(!_bootRetried&&await refreshSession()){_bootRetried=true;return boot()}toast('Load failed: '+e.message);show(session?'setupView':'loginView')}
 }
-$('#googleLogin').onclick=()=>{location.href=SB+'/auth/v1/authorize?provider=google&redirect_to='+encodeURIComponent(location.origin+location.pathname)};
+const _isNative=()=>!!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform());
+$('#googleLogin').onclick=async()=>{
+ // In the Android app, Google blocks OAuth inside WebViews, so open the
+ // system browser (Custom Tab) and bounce back via auth-callback.html ->
+ // com.worklyra.app://auth-callback deep link (handled below).
+ const redirect=_isNative()?'https://s4su97-ctrl.github.io/Worklyra/auth-callback.html':location.origin+location.pathname;
+ const url=SB+'/auth/v1/authorize?provider=google&redirect_to='+encodeURIComponent(redirect);
+ if(_isNative()&&window.Capacitor.Plugins&&window.Capacitor.Plugins.Browser){try{await window.Capacitor.Plugins.Browser.open({url});return}catch{}}
+ location.href=url;
+};
+if(_isNative()&&window.Capacitor.Plugins&&window.Capacitor.Plugins.App){
+ const _handleAuthUrl=u=>{try{
+  const hash=String(u||'').split('#')[1];if(!hash)return;
+  const hp=new URLSearchParams(hash);
+  if(hp.get('access_token')){
+   saveSession({access_token:hp.get('access_token'),refresh_token:hp.get('refresh_token'),expires_in:hp.get('expires_in'),token_type:hp.get('token_type')});
+   if(window.Capacitor.Plugins.Browser)window.Capacitor.Plugins.Browser.close().catch(()=>{});
+   boot();
+  }else if(hp.get('error_description'))toast(hp.get('error_description'));
+ }catch{}};
+ window.Capacitor.Plugins.App.addListener('appUrlOpen',e=>_handleAuthUrl(e&&e.url));
+ window.Capacitor.Plugins.App.getLaunchUrl().then(r=>{if(r&&r.url)_handleAuthUrl(r.url)}).catch(()=>{});
+}
 async function logout(){if(PREVIEW)return toast('Preview mode');try{await auth('/logout',{method:'POST'})}catch{}saveSession(null);me=company=membership=null;show('loginView')}
 $('#setupLogout').onclick=logout;$('#refreshSetup').onclick=boot;
 $('#createCompanyForm').addEventListener('submit',async e=>{

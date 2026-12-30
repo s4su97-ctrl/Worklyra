@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f2a3d"><title>Worklyra — Signing in</title>
+<style>
+body{margin:0;min-height:100dvh;display:grid;place-items:center;background:#eef0ff;font-family:system-ui,-apple-system,sans-serif;color:#14142b}
+.card{background:rgba(255,255,255,.85);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.9);border-radius:24px;padding:28px 24px;margin:20px;max-width:340px;text-align:center;box-shadow:0 18px 40px rgba(80,60,180,.16)}
+.logo{width:64px;height:64px;border-radius:18px;background:#0f2a3d;display:grid;place-items:center;margin:0 auto 14px}
+h1{font-size:19px;margin:0 0 6px}p{font-size:13.5px;color:#5b5b78;margin:0 0 18px;line-height:1.5}
+a.btn{display:block;background:linear-gradient(135deg,#7c3aed,#5b21b6);color:#fff;text-decoration:none;font-weight:700;font-size:15px;padding:14px;border-radius:999px}
+.err{color:#b91c1c}
+</style></head><body>
+<div class="card">
+ <div class="logo"><svg width="40" height="40" viewBox="0 0 100 100"><path d="M18 28l12 44 14-30 12 30" fill="none" stroke="#ffffff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><path d="M56 72L74 28" fill="none" stroke="#f59e0b" stroke-width="10" stroke-linecap="round"/><circle cx="80" cy="24" r="5" fill="#f59e0b"/></svg></div>
+ <h1 id="title">Signing you in…</h1>
+ <p id="msg">Returning to the Worklyra app.</p>
+ <a class="btn" id="openApp" href="#">Open Worklyra app</a>
+</div>
+<script>
+(function(){
+ var hash=location.hash||'';
+ var params=new URLSearchParams(hash.slice(1));
+ var err=params.get('error_description');
+ if(err){
+  document.getElementById('title').textContent='Sign-in failed';
+  var m=document.getElementById('msg');m.textContent=err;m.className='err';
+ }
+ var target='com.worklyra.app://auth-callback'+hash;
+ document.getElementById('openApp').href=target;
+ // Auto-bounce into the app; the button above is the fallback if the
+ // browser requires a tap for custom-scheme redirects.
+ if(params.get('access_token')||err){setTimeout(function(){location.href=target;},350);}
+})();
+</script>
+</body></html>
