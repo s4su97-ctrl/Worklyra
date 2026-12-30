@@ -636,3 +636,14 @@ body.dark .smart-box{background:#211a3d;border-color:#4c3a86}body.dark .smart-op
 .sub-label{display:block;margin:10px 0 6px;font-size:12px;color:#667085;font-weight:750}.add-material-btn{width:100%;min-height:46px;margin-top:10px;border:1.5px dashed #7c3aed!important;border-radius:14px;background:#f3efff!important;color:#5b21b6!important;font-weight:800}body.dark .add-material-btn{background:#241640!important;color:#d8ccff!important}
 
 .material-row{grid-template-columns:1.6fr .75fr .75fr 36px!important}.material-row>button{grid-column:auto!important;width:36px;min-height:44px;padding:0;border-radius:12px}
+
+.smart-opt.missing{border-style:dashed;opacity:.75}
+.mat-spec{grid-column:1/-1;background:#faf8ff;border:1px solid #e4dcff;border-radius:14px;padding:10px;margin-top:2px}
+.spec-group{margin-bottom:8px}.spec-group>span{display:block;font-size:12px;font-weight:800;color:#5b21b6;margin-bottom:5px}
+.spec-chips{display:flex;flex-wrap:wrap;gap:6px}
+.spec-chip{border:1.5px solid #d9d2f5;background:#fff;border-radius:999px;padding:6px 11px;font-weight:700;font-size:13px;color:#17233b}
+.spec-chip.selected{background:#7c3aed;border-color:#7c3aed;color:#fff}
+.spec-other{margin-top:6px;min-height:38px!important;padding:7px 10px!important;font-size:13px}
+.spec-count{font-size:12px;color:#667085;font-weight:700}
+body.dark .mat-spec{background:#211a3d;border-color:#4c3a86}body.dark .spec-chip{background:#17233b;color:#fff;border-color:#3b4a6b}
+body.dark .spec-chip.selected{background:#7c3aed}
