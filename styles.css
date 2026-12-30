@@ -616,3 +616,19 @@ body.dark .role-card.selected{background:linear-gradient(135deg,#7c3aed,#6d28ff)
 #designationView input{min-height:42px;padding:9px 12px}
 .log-monthbar{display:flex;align-items:center;justify-content:space-between;margin:2px 0 6px}
 .log-monthbar b{font-size:15px}
+
+/* Smart stock material picker */
+.smart-box{background:linear-gradient(135deg,#f3efff,#eef7ff);border:1px solid #ddd2ff;border-radius:16px;padding:12px;margin:8px 0}
+.smart-box h4{margin:0 0 4px;font-size:16px}.smart-box p{margin:0 0 10px;color:#667085;font-size:13px}
+.smart-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.smart-opt{text-align:left;background:#fff;border:1.5px solid #d9d2f5;border-radius:13px;padding:10px;font-weight:750;color:#17233b;min-height:58px}
+.smart-opt small{display:block;color:#667085;font-weight:650;margin-top:3px}
+.smart-opt.selected{border-color:#7c3aed;background:#f1eaff;box-shadow:0 0 0 2px #ddd0ff inset}
+.material-row{position:relative}
+.mat-suggest{position:absolute;left:0;top:48px;z-index:30;width:min(430px,92vw);max-height:260px;overflow:auto;background:#fff;border:1px solid #ddd;border-radius:14px;box-shadow:0 16px 40px #0003;padding:6px}
+.mat-suggest button{display:flex;justify-content:space-between;gap:12px;width:100%;text-align:left;background:#fff;border:0;border-radius:10px;padding:10px;font-weight:700;color:#17233b}
+.mat-suggest button:hover,.mat-suggest button:focus{background:#f1eaff}
+.mat-suggest small{color:#667085;white-space:nowrap}
+.mat-balance{grid-column:1/-1;color:#667085;font-size:12px;margin-top:-4px}
+body.dark .smart-box{background:#211a3d;border-color:#4c3a86}body.dark .smart-opt,body.dark .mat-suggest,body.dark .mat-suggest button{background:#17233b;color:#fff;border-color:#3b4a6b}
+@media(max-width:520px){.smart-grid{grid-template-columns:1fr}}
