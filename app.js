@@ -162,6 +162,7 @@ function renderPage(name,force){if(force||!rendered.has(name)){RENDER[name]();re
 function renderApp(){
  $('#siteLine').textContent=data.sites.length?data.sites[0].name+(data.sites.length>1?' +'+(data.sites.length-1):''):'No site yet';
  $('#companyLine').textContent=company.name;
+ $('#helloLine').textContent='Hello, '+String(me.full_name||'').split(' ')[0]+'!';
  $('#newEntryBtn').style.display=canEdit()&&data.sites.length?'':'none';
  rendered.clear();renderPage(currentPage,true);switchTab(currentPage);
 }
@@ -172,11 +173,11 @@ const PAGE_ICON={attendance:'calendar-check',log:'clipboard-list',material:'pack
 const visiblePages=()=>PAGES;
 function setTrack(px=0){const i=PAGES.indexOf(currentPage);$('#slidesTrack').style.transform=`translateX(calc(${-i*100}% + ${px}px))`}
 function buildBottomNav(){if($('#bottomNav').children.length)return;
- $('#bottomNav').innerHTML=PAGES.map(p=>`<button type="button" class="bottom-nav-item" data-nav="${p}" aria-label="${PAGE_LABEL[p]}"><img class="ic" src="icons/${PAGE_ICON[p]}.svg" alt="" aria-hidden="true" loading="lazy"><span>${PAGE_LABEL[p]}</span></button>`).join('')}
+ $('#bottomNav').innerHTML=PAGES.map((p,i)=>(i===2?'<span class="nav-spacer" aria-hidden="true"></span>':'')+`<button type="button" class="bottom-nav-item" data-nav="${p}" aria-label="${PAGE_LABEL[p]}"><img class="ic" src="icons/${PAGE_ICON[p]}.svg" alt="" aria-hidden="true" loading="lazy"><span>${PAGE_LABEL[p]}</span></button>`).join('')}
 function switchTab(name){if(!PAGES.includes(name))name=PAGES[0];currentPage=name;buildBottomNav();renderPage(name);const sl=$('#slides');if(sl){sl.scrollLeft=0;sl.scrollTop=0}
  $('#slidesTrack').style.transition='transform .32s cubic-bezier(.25,.8,.3,1)';setTrack();
  $$('#bottomNav .bottom-nav-item').forEach(b=>{const on=b.dataset.nav===name;b.classList.toggle('active',on);b.setAttribute('aria-current',on?'page':'false')});
- const pg=$('#tab-'+name);if(pg)pg.scrollTop=0}
+ const pg=$('#tab-'+name);if(pg){pg.scrollTop=0;pg.scrollLeft=0}}
 window.switchTab=switchTab;
 $('#bottomNav').addEventListener('click',e=>{const b=e.target.closest('[data-nav]');if(b)switchTab(b.dataset.nav)});
 function slideBy(d){const i=PAGES.indexOf(currentPage)+d;if(i>=0&&i<PAGES.length)switchTab(PAGES[i])}
