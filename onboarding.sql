@@ -21,7 +21,7 @@ alter table public.profiles add constraint profiles_job_role_check
 
 alter table public.profiles drop constraint if exists profiles_trade_check;
 alter table public.profiles add constraint profiles_trade_check
-  check (trade is null or trade in ('Civil','Mechanical','Electrical','Plumbing','HVAC / MEP','Finishing','Safety','General'));
+  check (trade is null or trade in ('Electrical','Plumbing','HVAC','Fire','Civil','Mechanical','Finishing','Safety','Administration','General','HVAC / MEP'));
 
 -- Membership keeps permission role (admin/supervisor/worker/viewer) + employee ID per company.
 alter table public.memberships

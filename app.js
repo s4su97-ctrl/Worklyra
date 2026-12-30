@@ -6,13 +6,22 @@ let session=null;try{session=JSON.parse(localStorage.getItem('worklyra_session')
 let me=null,company=null,membership=null,data={sites:[],materials:[],entries:[],requirements:[],attendance:[],files:[],members:[]};
 const PREVIEW=false; /* Google/email login live. Phone OTP hidden until SMS provider setup. */
 let theme=localStorage.getItem('worklyra_theme')||'light';document.body.classList.toggle('dark',theme==='dark');
-let currentPage='attendance',calCursor=new Date(),selectedDate=today(),calPersonId='',logDate=today();
+let currentPage='attendance',calCursor=new Date(),selectedDate=today(),calPersonId='',logDate=today(),deptFilter='All',matDeptFilter='All';
+const DEPARTMENTS=['Electrical','Plumbing','HVAC','Fire','Civil','Mechanical','Finishing','Safety','Administration','General'];
+const normDept=d=>d==='HVAC / MEP'?'HVAC':(DEPARTMENTS.includes(d)?d:'General');
+const myDept=()=>normDept(me?.trade);
+const entryDept=e=>{const pre=String(e.work_done||'').split(' — ')[0].trim();if(DEPARTMENTS.includes(pre))return pre;const m=data.members.find(x=>x.user_id===e.worker_id);return normDept(m?.profiles?.trade)};
+const deptMatch=(name,dept)=>{const o=ENTRY_OPTIONS[dept];if(!o)return false;const n=String(name||'').toLowerCase();return o.materials.some(x=>n.includes(x.toLowerCase().split(' / ')[0])||x.toLowerCase().includes(n))};
+const materialDept=m=>DEPARTMENTS.find(d=>d!=='General'&&deptMatch(m.name,d))||'General';
+const visibleMaterials=()=>isAdmin()?(matDeptFilter==='All'?data.materials:data.materials.filter(m=>materialDept(m)===matDeptFilter)):data.materials.filter(m=>materialDept(m)===myDept());
+const visibleRequirements=()=>{const base=isAdmin()?(matDeptFilter==='All'?data.requirements:data.requirements.filter(r=>String(r.note||'').includes(matDeptFilter)||deptMatch(r.item,matDeptFilter))):data.requirements.filter(r=>String(r.note||'').includes(myDept())||deptMatch(r.item,myDept()));return base};
+window.setDeptFilter=d=>{deptFilter=d;renderLog()};window.setMatDeptFilter=d=>{matDeptFilter=d;renderMaterial()};
 const ROLE_LABEL={admin:'Company Admin',supervisor:'Supervisor',worker:'Labour',viewer:'Viewer'};
 const role=()=>membership?.role||'viewer',roleLabel=r=>ROLE_LABEL[r]||r||'Viewer',memberRoleLabel=m=>m?.role==='admin'?'Company Admin':(m?.job_role||m?.profiles?.job_role||roleLabel(m?.role)),isAdmin=()=>role()==='admin',isSuper=()=>['admin','supervisor'].includes(role()),canEdit=()=>['admin','supervisor','worker'].includes(role());
 /* Log permissions: Labour/worker sees ONLY own work/log/attendance.
    Supervisor & above view team date log. Edit Admin only. */
 const canViewLog=()=>isSuper()||role()==='worker',canEditLog=()=>isAdmin();
-const visibleEntries=()=>isSuper()?data.entries:data.entries.filter(e=>e.worker_id===me?.id);
+const visibleEntries=()=>{const base=isSuper()?data.entries:data.entries.filter(e=>e.worker_id===me?.id);return isAdmin()?(deptFilter==='All'?base:base.filter(e=>entryDept(e)===deptFilter)):base.filter(e=>entryDept(e)===myDept()||e.worker_id===me?.id)};
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.remove('hidden');setTimeout(()=>t.classList.add('hidden'),6500)}
 async function api(path,opts={},base='/rest/v1'){
  if(PREVIEW)throw new Error('Preview mode — changes save aavilla');
@@ -266,6 +275,7 @@ function renderLog(){
   hist.push(`<button type="button" class="hist-day${ds===logDate?' active':''}${c?' has':''}" onclick="setLogDate('${ds}')" aria-label="${logDayLabel(ds)}"><span>${new Date(ds+'T00:00:00').getDate()}</span><i>${c||''}</i></button>`)}
  $('#tab-log').innerHTML=`<div class="page-head"><h3><img class="ic" src="icons/clipboard-list.svg" alt="">Log</h3>
  <span class="meta">${canEditLog()?'Admin · edit':isSuper()?'Team · view only':'My log only'}${pend?' · '+pend+' pending':''}</span>
+ ${isAdmin()?`<div class="chip-grid">${['All',...DEPARTMENTS].map(d=>`<button type="button" class="opt-chip${deptFilter===d?' selected':''}" onclick="setDeptFilter('${d}')">${d}</button>`).join('')}</div>`:`<span class="pill">${myDept()} department</span>`}
  <span class="head-actions"><button class="small-btn" onclick="copyReport()">Report</button><button class="small-btn" onclick="window.print()">PDF</button></span></div>
  <div class="log-datebar"><button type="button" class="cal-nav" onclick="moveLogDay(-1)" aria-label="Previous day">‹</button>
  <label class="log-date"><span>${logDayLabel(logDate)}</span><input type="date" value="${logDate}" min="${minDate}" max="${today()}" onchange="setLogDate(this.value)" aria-label="Select log date"></label>
@@ -278,13 +288,14 @@ window.decideEntry=async(id,decision)=>{try{
  if(decision==='approved')await rest('/rpc/approve_entry',{method:'POST',body:JSON.stringify({p_entry:id})});
  else await rest(`/daily_entries?id=eq.${id}`,{method:'PATCH',body:JSON.stringify({approval:'rejected'})});
  toast(decision==='approved'?'Approved · stock deducted':'Rejected');reload('log')}catch(e){toast(e.message)}};
-function renderMaterial(){const low=data.materials.filter(m=>Number(m.balance)<=Number(m.low_threshold)).length;
+function renderMaterial(){const mats=visibleMaterials(),reqs=visibleRequirements();const low=mats.filter(m=>Number(m.balance)<=Number(m.low_threshold)).length;
  $('#tab-material').innerHTML=`<div class="page-head"><h3><img class="ic" src="icons/package.svg" alt="">Material</h3>
  <span class="meta">${low?low+' low stock':'Stock OK'}</span></div>
+ ${isAdmin()?`<div class="chip-grid">${['All',...DEPARTMENTS].map(d=>`<button type="button" class="opt-chip${matDeptFilter===d?' selected':''}" onclick="setMatDeptFilter('${d}')">${d}</button>`).join('')}</div>`:`<span class="pill">${myDept()} department</span>`}
  <div class="card compact"><table><tr><th>Material</th><th>Balance</th><th></th></tr>
- ${data.materials.map(m=>`<tr><td><b>${esc(m.name)}</b></td><td><b>${m.balance}</b> ${esc(m.unit)}</td><td>${Number(m.balance)<=Number(m.low_threshold)?'<span class="pill low">Low</span>':'<span class="pill approved">OK</span>'}</td></tr>`).join('')||'<tr><td>No material</td></tr>'}</table></div>
- <div class="page-head sub"><h3><img class="ic" src="icons/clipboard-check.svg" alt="">Needs</h3><span class="meta">${data.requirements.filter(r=>r.status==='pending').length} pending</span></div>
- ${data.requirements.map(r=>`<div class="card compact"><div class="row between"><b>${esc(r.item)} · ${esc(r.qty||'')}</b><span class="pill ${r.status}">${r.status}</span></div>
+ ${mats.map(m=>`<tr><td><b>${esc(m.name)}</b></td><td><b>${m.balance}</b> ${esc(m.unit)}</td><td>${Number(m.balance)<=Number(m.low_threshold)?'<span class="pill low">Low</span>':'<span class="pill approved">OK</span>'}</td></tr>`).join('')||'<tr><td>No material</td></tr>'}</table></div>
+ <div class="page-head sub"><h3><img class="ic" src="icons/clipboard-check.svg" alt="">Needs</h3><span class="meta">${reqs.filter(r=>r.status==='pending').length} pending</span></div>
+ ${reqs.map(r=>`<div class="card compact"><div class="row between"><b>${esc(r.item)} · ${esc(r.qty||'')}</b><span class="pill ${r.status}">${r.status}</span></div>
  <p class="meta">${esc(r.profiles?.full_name||'')} · ${esc(r.sites?.name||'')}${r.note?' · '+esc(r.note):''}</p>
  ${isAdmin()&&r.status==='pending'?`<div class="row"><button class="primary small-btn" onclick="decideReq('${r.id}','approved')">Approve</button><button class="danger small-btn" onclick="decideReq('${r.id}','rejected')">Reject</button></div>`:''}</div>`).join('')||'<div class="card muted">No needs</div>'}`}
 window.decideReq=async(id,status)=>{try{await rest(`/requirements?id=eq.${id}`,{method:'PATCH',body:JSON.stringify({status})});reload('material')}catch(e){toast(e.message)}};
@@ -394,22 +405,20 @@ window.resetPassword=async()=>{try{await auth('/recover',{method:'POST',body:JSO
 
 /* Onboarding: basic details once after first login */
 const ONB_ROLES=['Company Admin','PM','Engineer','Site Engineer','Supervisor','Labour'];
-const ONB_TRADES=['Civil','Mechanical','Electrical','Plumbing','HVAC / MEP','Finishing','Safety','General'];
+const ONB_TRADES=DEPARTMENTS;
 const onbState={role:'Site Engineer',trade:'General',experience:'1-3 years',knowledge:'Basic',safety:'Basic',preferred:'',skills:new Set(),tools:new Set()};
 const ONB_EXP=['Fresher','0-1 years','1-3 years','3-5 years','5-10 years','10+ years'];
 const ONB_LEVEL=['No knowledge','Basic','Good','Expert'];
-const ONB_SKILLS=['Helper work','Concreting','Block work','Plastering','Tiling','Painting','Welding','Fabrication','Wiring','DB work','Light fixing','Pipe fitting','Duct work','AC work','Carpentry','Supervision','Measurement'];
-const ONB_TOOLS=['Drill machine','Hammer drill','Angle grinder','Welding machine','Multimeter','Ladder','Scaffold','Crane / hydra','JCB','Concrete mixer','Pipe cutter','Hand tools'];
-const ONB_PREF=['Helper work','Civil work','Electrical work','Plumbing work','Mechanical work','Finishing work','Supervision','Any work'];
+const onbOpts=()=>ENTRY_OPTIONS[normDept(onbState.trade)];
 function renderOnbChips(){
  const mk=(id,items,key)=>{const box=$(id);box.innerHTML='';items.forEach(x=>{const b=document.createElement('button');b.type='button';b.className='opt-chip'+(onbState[key]===x?' selected':'');b.textContent=x;b.onclick=()=>{onbState[key]=x;renderOnbChips()};box.append(b)})};
- mk('#onbRoleChips',ONB_ROLES,'role');mk('#onbTradeChips',ONB_TRADES,'trade');
+ mk('#onbRoleChips',ONB_ROLES,'role');const tb=$('#onbTradeChips');tb.innerHTML='';ONB_TRADES.forEach(x=>{const b=document.createElement('button');b.type='button';b.className='opt-chip'+(onbState.trade===x?' selected':'');b.textContent=x;b.onclick=()=>{onbState.trade=x;onbState.skills.clear();onbState.tools.clear();onbState.preferred='';renderOnbChips()};tb.append(b)});
  mk('#onbExpChips',ONB_EXP,'experience');mk('#onbKnowChips',ONB_LEVEL,'knowledge');mk('#onbSafetyChips',ONB_LEVEL,'safety');
  const multi=(id,items,set,customId)=>{const box=$(id);box.innerHTML='';items.forEach(x=>{const b=document.createElement('button');b.type='button';b.className='opt-chip'+(set.has(x)?' selected':'');b.textContent=x;b.onclick=()=>{set.has(x)?set.delete(x):set.add(x);renderOnbChips()};box.append(b)});
   const o=document.createElement('button');o.type='button';o.className='opt-chip other'+(set.has('Other')?' selected':'');o.textContent='Other';o.onclick=()=>{set.has('Other')?set.delete('Other'):set.add('Other');$(customId).classList.toggle('hidden',!set.has('Other'));renderOnbChips()};box.append(o)};
- multi('#onbSkillChips',ONB_SKILLS,onbState.skills,'#onbSkillCustom');
- multi('#onbToolChips',ONB_TOOLS,onbState.tools,'#onbToolCustom');
- const pref=$('#onbPrefChips');pref.innerHTML='';[...ONB_PREF,'Other'].forEach(x=>{const b=document.createElement('button');b.type='button';b.className='opt-chip'+(onbState.preferred===x?' selected':'')+(x==='Other'?' other':'');b.textContent=x;b.onclick=()=>{onbState.preferred=x;$('#onbPrefCustom').classList.toggle('hidden',x!=='Other');renderOnbChips()};pref.append(b)});
+ multi('#onbSkillChips',onbOpts().skills,onbState.skills,'#onbSkillCustom');
+ multi('#onbToolChips',onbOpts().tools,onbState.tools,'#onbToolCustom');
+ const pref=$('#onbPrefChips');pref.innerHTML='';[...onbOpts().pref,'Other'].forEach(x=>{const b=document.createElement('button');b.type='button';b.className='opt-chip'+(onbState.preferred===x?' selected':'')+(x==='Other'?' other':'');b.textContent=x;b.onclick=()=>{onbState.preferred=x;$('#onbPrefCustom').classList.toggle('hidden',x!=='Other');renderOnbChips()};pref.append(b)});
 }
 window.openOnboarding=(fromSettings=false)=>{
  const saved=PREVIEW?JSON.parse(localStorage.getItem('worklyra_onboarding')||'{}'):{};
@@ -417,7 +426,7 @@ window.openOnboarding=(fromSettings=false)=>{
  f.name.value=saved.name||me?.full_name||'';f.company.value=saved.company||me?.company_name||company?.name||'';
  f.site.value=saved.site||me?.site_name||data.sites[0]?.name||'';f.employeeId.value=saved.employeeId||me?.employee_id||'';
  f.phone.value=saved.phone||me?.phone||'';
- onbState.role=saved.role||me?.job_role||'Site Engineer';onbState.trade=saved.trade||me?.trade||'General';
+ onbState.role=saved.role||me?.job_role||'Site Engineer';onbState.trade=normDept(saved.trade||me?.trade||'General');
  onbState.experience=saved.experience||me?.experience_years||'1-3 years';onbState.knowledge=saved.knowledge||me?.work_knowledge||'Basic';
  onbState.safety=saved.safety||me?.safety_knowledge||'Basic';onbState.preferred=saved.preferred||me?.preferred_work||'';
  onbState.skills=new Set(saved.skills||me?.skills||[]);onbState.tools=new Set(saved.tools||me?.tools_known||[]);
@@ -451,57 +460,115 @@ $('#onboardingForm').addEventListener('submit',async e=>{
 });
 /* Entry form: options first for every site trade, typing only for Other/custom */
 const ENTRY_OPTIONS={
- Civil:{activities:['Excavation','PCC / RCC concreting','Shuttering','Steel fixing','Block / brick work','Plastering','Waterproofing','Flooring / tiling','Painting','Door / window fixing','False ceiling','Cleaning / shifting'],
-  materials:['Cement','Sand','Aggregate','Steel rod','Blocks / bricks','Tiles','Paint','Waterproofing chemical','Plywood','Screws / nails'],
-  machines:['Concrete mixer','Vibrator','Tower crane','JCB / excavator','Cutting machine','Drill machine','Ladder','Scaffold','Wheelbarrow'],
-  needs:['Cement','Sand','Aggregate','Steel','Blocks','Tiles','Paint','Water','Labour','Scaffold']},
- Mechanical:{activities:['Fabrication','Welding','Cutting / grinding','Pipe fitting','Duct fabrication','Equipment erection','Alignment','Bolt tightening','Painting / coating','Testing / commissioning','Maintenance / repair'],
+ Electrical:{activities:['Conduit laying','Wiring','Cable laying','DB fixing','DB dressing','Switch / socket fixing','Light fixing','Fan fixing','Earthing','Testing / charging','Fault repair','Measurement / checking'],
+  materials:['Wire','Cable','Conduit pipe','Switch / socket','MCB / RCCB','DB box','Light fitting','Ceiling fan','Lugs / glands','Insulation tape','Ceiling rose','Extension rod'],
+  machines:['Drill machine','Hammer drill','Multimeter','Crimping tool','Cutter / grinder','Ladder','Scaffold','Megger','Fish tape'],
+  needs:['Wire','Cable','Switch / socket','MCB','Light fitting','Fan','Ladder','Scaffold','Labour'],
+  remarks:['Circuit tested OK','DB charged','Power not available','Material shortage','Waiting for drawing','Inspection pending','Fault found','No remarks'],
+  units:['Nos','Mtr','Coil','Box','Set','Point','Loop'],
+  skills:['Wiring','DB work','Light fixing','Fan fixing','Conduit laying','Earthing','Testing','Fault repair','Helper work'],
+  tools:['Multimeter','Megger','Crimping tool','Drill machine','Hammer drill','Ladder','Fish tape'],
+  pref:['Wiring','Light fixing','DB work','Testing','Helper work','Supervision']},
+ Plumbing:{activities:['Pipe laying','Pipe jointing','Drainage work','Water supply line','Sanitary fixing','Tap / valve fixing','Pump installation','Leak repair','Pressure testing','Cleaning / flushing','Measurement / marking'],
+  materials:['PVC / CPVC pipe','UPVC pipe','Elbow / tee','Valve','Tap','Sanitary items','Solvent cement','Teflon tape','Clamps','Water tank'],
+  machines:['Pipe cutter','Threading machine','Drill machine','Heat gun','Pressure pump','Ladder','Wrench set'],
+  needs:['Pipe','Fittings','Valve','Tap','Sanitary items','Pump','Labour','Scaffold'],
+  remarks:['Pressure test OK','Leak found','Water not available','Material shortage','Waiting for drawing','Inspection pending','No remarks'],
+  units:['Nos','Mtr','Set','Box','Ltr','Point'],
+  skills:['Pipe fitting','Drainage','Sanitary fixing','Pump work','Leak repair','Helper work'],
+  tools:['Pipe cutter','Threading machine','Wrench set','Heat gun','Pressure pump','Drill machine'],
+  pref:['Pipe fitting','Sanitary fixing','Drainage','Helper work','Supervision']},
+ HVAC:{activities:['Duct installation','Duct insulation','Copper piping','AC indoor fixing','AC outdoor fixing','AHU / FCU installation','Ventilation work','Chilled water piping','Testing / commissioning','Maintenance / repair','Measurement / marking'],
+  materials:['GI duct sheet','Insulation','Copper pipe','Refrigerant gas','GI pipe','Valve','Flange','Supports / clamps','Filter','Grille / diffuser'],
+  machines:['Duct cutter','Welding machine','Drill machine','Vacuum pump','Pressure gauge','Ladder','Scaffold','Chain pulley'],
+  needs:['Duct material','Insulation','Copper pipe','Gas','Valve','Filter','Scaffold','Labour'],
+  remarks:['Cooling tested OK','Gas charging pending','Power not available','Material shortage','Waiting for drawing','Inspection pending','No remarks'],
+  units:['Nos','Mtr','Sq.m','Kg','Set','Box'],
+  skills:['Duct work','AC work','Copper piping','Insulation','Commissioning','Helper work'],
+  tools:['Vacuum pump','Pressure gauge','Duct cutter','Welding machine','Drill machine','Ladder'],
+  pref:['Duct work','AC work','Insulation','Helper work','Supervision']},
+ Fire:{activities:['Fire pipe laying','Sprinkler fixing','Hydrant installation','Hose reel fixing','Fire pump work','Alarm device fixing','Detector fixing','Extinguisher checking','Pressure testing','Inspection / testing','Measurement / marking'],
+  materials:['GI pipe','Sprinkler','Hydrant valve','Hose reel','Fire extinguisher','Smoke detector','Alarm panel','Valve','Flange','Supports / clamps'],
+  machines:['Threading machine','Welding machine','Drill machine','Pressure pump','Ladder','Scaffold','Grooving machine'],
+  needs:['GI pipe','Sprinkler','Valve','Extinguisher','Detector','Scaffold','Labour'],
+  remarks:['Pressure test OK','Leak found','Material shortage','Waiting for drawing','Inspection pending','Approval pending','No remarks'],
+  units:['Nos','Mtr','Set','Box','Point'],
+  skills:['Fire pipe work','Sprinkler fixing','Hydrant work','Alarm work','Testing','Helper work'],
+  tools:['Threading machine','Grooving machine','Welding machine','Pressure pump','Drill machine','Ladder'],
+  pref:['Fire pipe work','Sprinkler fixing','Testing','Helper work','Supervision']},
+ Civil:{activities:['Excavation','PCC / RCC concreting','Concrete design / mix checking','Shuttering','Steel fixing','Block / brick work','Plastering','Waterproofing','Flooring / tiling','Measurement / marking','Level checking','Curing','Cleaning / shifting'],
+  materials:['Cement','Sand','Aggregate','Steel rod','Blocks / bricks','Tiles','Waterproofing chemical','Plywood','Screws / nails','Binding wire','Admixture'],
+  machines:['Concrete mixer','Vibrator','Tower crane','JCB / excavator','Cutting machine','Drill machine','Ladder','Scaffold','Wheelbarrow','Level machine'],
+  needs:['Cement','Sand','Aggregate','Steel','Blocks','Tiles','Water','Labour','Scaffold','Shuttering material'],
+  remarks:['Concrete cube taken','Level checked','Curing ongoing','Material shortage','Weather issue','Waiting for drawing','Inspection pending','No remarks'],
+  units:['Nos','Bag','Kg','Cu.m','Sq.m','Sq.ft','Mtr','Load','Cft'],
+  skills:['Concreting','Block work','Plastering','Tiling','Steel fixing','Shuttering','Measurement','Helper work'],
+  tools:['Concrete mixer','Vibrator','Cutting machine','Level machine','Scaffold','Wheelbarrow','Hand tools'],
+  pref:['Concreting','Block work','Plastering','Measurement','Helper work','Supervision']},
+ Mechanical:{activities:['Fabrication','Welding','Cutting / grinding','Pipe fitting','Equipment erection','Alignment','Bolt tightening','Painting / coating','Testing / commissioning','Maintenance / repair','Measurement / marking'],
   materials:['MS plate','Angle / channel','Welding rod','Bolts / nuts','Gasket','Paint','Cutting disc','Grinding disc','Pipe','Flange'],
   machines:['Welding machine','Angle grinder','Gas cutter','Drill machine','Chain pulley','Crane / hydra','Air compressor','Measuring tools'],
-  needs:['Welding rod','Cutting disc','Bolts','Gas cylinder','Crane','Scaffold','Labour','Spare parts']},
- Electrical:{activities:['Conduit laying','Wiring','Cable laying','DB fixing','DB dressing','Switch / socket fixing','Light fixing','Fan fixing','Earthing','Testing / charging','Fault repair'],
-  materials:['Wire','Cable','Conduit pipe','Switch / socket','MCB / RCCB','DB box','Light fitting','Ceiling fan','Lugs / glands','Insulation tape'],
-  machines:['Drill machine','Hammer drill','Multimeter','Crimping tool','Cutter / grinder','Ladder','Scaffold','Megger'],
-  needs:['Wire','Cable','Switch / socket','MCB','Light fitting','Fan','Ladder','Scaffold','Labour']},
- Plumbing:{activities:['Pipe laying','Pipe jointing','Drainage work','Water supply line','Sanitary fixing','Tap / valve fixing','Pump installation','Leak repair','Pressure testing','Cleaning / flushing'],
-  materials:['PVC / CPVC pipe','UPVC pipe','Elbow / tee','Valve','Tap','Sanitary items','Solvent cement','Teflon tape','Clamps'],
-  machines:['Pipe cutter','Threading machine','Drill machine','Heat gun','Pressure pump','Ladder','Wrench set'],
-  needs:['Pipe','Fittings','Valve','Tap','Sanitary items','Pump','Labour','Scaffold']},
- 'HVAC / MEP':{activities:['Duct installation','Duct insulation','Copper piping','AC indoor fixing','AC outdoor fixing','AHU / FCU installation','Ventilation work','Fire fighting pipe','Sprinkler fixing','Testing / commissioning','Maintenance / repair'],
-  materials:['GI duct sheet','Insulation','Copper pipe','Refrigerant gas','GI pipe','Sprinkler','Valve','Flange','Supports / clamps'],
-  machines:['Duct cutter','Welding machine','Drill machine','Vacuum pump','Pressure gauge','Ladder','Scaffold','Chain pulley'],
-  needs:['Duct material','Insulation','Copper pipe','Gas','Sprinkler','Valve','Scaffold','Labour']},
- Finishing:{activities:['Painting','Putty work','Tiling','Flooring','False ceiling','Carpentry','Door / window fixing','Glass work','Polishing','Cleaning'],
-  materials:['Paint','Putty','Tiles','Adhesive','Gypsum board','Plywood','Laminate','Glass','Screws / nails'],
+  needs:['Welding rod','Cutting disc','Bolts','Gas cylinder','Crane','Scaffold','Labour','Spare parts'],
+  remarks:['Alignment checked','Welding tested','Material shortage','Crane waiting','Inspection pending','No remarks'],
+  units:['Nos','Kg','Mtr','Set','Box','Ltr'],
+  skills:['Welding','Fabrication','Fitting','Alignment','Maintenance','Helper work'],
+  tools:['Welding machine','Angle grinder','Gas cutter','Chain pulley','Drill machine','Measuring tools'],
+  pref:['Welding','Fabrication','Fitting','Helper work','Supervision']},
+ Finishing:{activities:['Painting','Putty work','Tiling','Flooring','False ceiling','Carpentry','Door / window fixing','Glass work','Polishing','Cleaning','Measurement / marking'],
+  materials:['Paint','Putty','Tiles','Adhesive','Gypsum board','Plywood','Laminate','Glass','Screws / nails','Primer'],
   machines:['Drill machine','Cutter / grinder','Sander','Ladder','Scaffold','Paint sprayer'],
-  needs:['Paint','Putty','Tiles','Adhesive','Plywood','Glass','Labour','Scaffold']},
- Safety:{activities:['Safety inspection','Toolbox talk','Barricading','Scaffold inspection','Housekeeping','PPE checking','Fire extinguisher checking','Sign board fixing','Incident follow-up'],
-  materials:['Safety net','Barricade tape','Sign board','PPE','Fire extinguisher','Safety rope','Cones'],
+  needs:['Paint','Putty','Tiles','Adhesive','Plywood','Glass','Labour','Scaffold'],
+  remarks:['Finish checked','Touch-up pending','Material shortage','Colour approval pending','Inspection pending','No remarks'],
+  units:['Nos','Sq.ft','Sq.m','Ltr','Kg','Box','Set'],
+  skills:['Painting','Putty work','Tiling','Carpentry','False ceiling','Helper work'],
+  tools:['Sander','Paint sprayer','Cutter / grinder','Drill machine','Ladder','Scaffold'],
+  pref:['Painting','Tiling','Carpentry','Helper work','Supervision']},
+ Safety:{activities:['Safety inspection','Toolbox talk','Barricading','Scaffold inspection','Housekeeping','PPE checking','Fire extinguisher checking','Sign board fixing','Incident follow-up','Safety training'],
+  materials:['Safety net','Barricade tape','Sign board','PPE','Fire extinguisher','Safety rope','Cones','First aid items'],
   machines:['Ladder','Scaffold','Measuring tape','Camera / phone'],
-  needs:['PPE','Safety net','Sign board','Barricade','Fire extinguisher','Labour']},
+  needs:['PPE','Safety net','Sign board','Barricade','Fire extinguisher','Labour'],
+  remarks:['Unsafe act corrected','PPE shortage','Inspection done','Training completed','Follow-up pending','No remarks'],
+  units:['Nos','Set','Box','Mtr'],
+  skills:['Safety inspection','Toolbox talk','PPE checking','Housekeeping','Training','Helper work'],
+  tools:['Measuring tape','Camera / phone','Ladder','Scaffold'],
+  pref:['Safety inspection','Toolbox talk','Housekeeping','Helper work','Supervision']},
+ Administration:{activities:['Attendance checking','Material record','Bill / invoice work','Document filing','Site office work','Purchase follow-up','Worker record','Report preparation','Meeting / coordination','Store record'],
+  materials:['Stationery','Print paper','File / folder','Register book','ID card','Printer ink'],
+  machines:['Computer / laptop','Printer','Phone','Calculator'],
+  needs:['Stationery','Print paper','File / folder','Approval','Signature','Transport'],
+  remarks:['Approval pending','Bill submitted','Report sent','Document pending','Follow-up pending','No remarks'],
+  units:['Nos','Set','Box','Page','File'],
+  skills:['Record keeping','Billing','Documentation','Computer work','Coordination','Helper work'],
+  tools:['Computer / laptop','Printer','Phone','Calculator'],
+  pref:['Documentation','Billing','Record keeping','Coordination','Supervision']},
  General:{activities:['Material shifting','Loading / unloading','Cleaning','Site preparation','Measurement / marking','Inspection','Supervision','Repair work','Other work'],
-  materials:['Cement','Sand','Steel','Pipe','Wire','Paint','Screws / nails','Cleaning items'],
-  machines:['Drill machine','Ladder','Scaffold','Crane / hydra','JCB / excavator','Wheelbarrow','Hand tools'],
-  needs:['Material','Labour','Crane','Scaffold','Ladder','Water','Power','Transport']}
+  materials:['Cleaning items','Screws / nails','Rope','Tarpaulin','Packing items'],
+  machines:['Ladder','Scaffold','Crane / hydra','JCB / excavator','Wheelbarrow','Hand tools'],
+  needs:['Labour','Crane','Scaffold','Ladder','Water','Power','Transport'],
+  remarks:['Work completed','Work in progress','Labour shortage','Weather issue','Inspection pending','No remarks'],
+  units:['Nos','Kg','Mtr','Set','Box','Load'],
+  skills:['Helper work','Material shifting','Cleaning','Supervision','Measurement'],
+  tools:['Hand tools','Ladder','Scaffold','Wheelbarrow'],
+  pref:['Helper work','Material shifting','Cleaning','Supervision','Any work']}
 };
 const AREAS=['Ground floor','1st floor','2nd floor','3rd floor','4th floor','Terrace','Basement','Room','Passage','Toilet','Kitchen','Hall','Staircase','Lift area','Outside','Parking','Other'];
 const BLOCKS=['A Block','B Block','C Block','Main Block','TQ Block','Hostel Block','Office Block','Other'];
 const STATUSES=['Ongoing','Completed','Pending','Blocked'];
 const REMARKS=['Work completed','Work in progress','Material shortage','Labour shortage','Waiting for approval','Waiting for drawing','Power / water issue','Weather issue','Safety issue','Inspection pending','No remarks','Other'];
-const entryState={trade:'Civil',activity:'',status:'Ongoing',manpower:2,materials:new Set(),machines:new Set(),needs:new Set(),remarks:new Set()};
+const entryState={trade:'General',activity:'',status:'Ongoing',manpower:2,materials:new Set(),machines:new Set(),needs:new Set(),remarks:new Set()};
 function chip(label,selected,fn,other=false){const b=document.createElement('button');b.type='button';b.className='opt-chip'+(selected?' selected':'')+(other?' other':'');b.textContent=label;b.onclick=fn;return b}
 function renderChips(id,items,isSel,onPick,otherLabel='Other'){const box=$(id);box.innerHTML='';items.forEach(x=>box.append(chip(x,isSel(x),()=>onPick(x))));if(otherLabel)box.append(chip(otherLabel,isSel('Other'),()=>onPick('Other'),true))}
 function toggleSet(set,x){set.has(x)?set.delete(x):set.add(x)}
 function renderEntryOptions(){
  const o=ENTRY_OPTIONS[entryState.trade];
- renderChips('#tradeChips',Object.keys(ENTRY_OPTIONS),x=>entryState.trade===x,x=>{entryState.trade=x;entryState.activity='';entryState.materials.clear();entryState.machines.clear();entryState.needs.clear();renderEntryOptions()},null);
+ renderChips('#tradeChips',isAdmin()?DEPARTMENTS:[myDept()],x=>entryState.trade===x,x=>{entryState.trade=x;entryState.activity='';entryState.materials.clear();entryState.machines.clear();entryState.needs.clear();entryState.remarks.clear();renderEntryOptions()},null);
  renderChips('#activityChips',o.activities,x=>entryState.activity===x,x=>{entryState.activity=x;$('#activityCustom').classList.toggle('hidden',x!=='Other');renderEntryOptions()});
  renderChips('#statusChips',STATUSES,x=>entryState.status===x,x=>{entryState.status=x;renderEntryOptions()},null);
  renderChips('#manpowerChips',[1,2,3,4,5,6,8,10],x=>entryState.manpower===x,x=>{entryState.manpower=x;$('#manpowerCustom').classList.toggle('hidden',x!=='Other');renderEntryOptions()});
  renderChips('#materialChips',o.materials,x=>entryState.materials.has(x),x=>{toggleSet(entryState.materials,x);renderEntryOptions()});
  renderChips('#machineChips',o.machines,x=>entryState.machines.has(x),x=>{toggleSet(entryState.machines,x);$('#machineCustom').classList.toggle('hidden',!entryState.machines.has('Other'));renderEntryOptions()});
  renderChips('#needChips',o.needs,x=>entryState.needs.has(x),x=>{toggleSet(entryState.needs,x);const custom=entryState.needs.has('Other');$('#needCustom').classList.toggle('hidden',!custom);$('#needQty').classList.toggle('hidden',entryState.needs.size===0);renderEntryOptions()});
- renderChips('#remarkChips',REMARKS,x=>entryState.remarks.has(x),x=>{toggleSet(entryState.remarks,x);$('#remarkCustom').classList.toggle('hidden',!entryState.remarks.has('Other'));renderEntryOptions()});
+ renderChips('#remarkChips',o.remarks,x=>entryState.remarks.has(x),x=>{toggleSet(entryState.remarks,x);$('#remarkCustom').classList.toggle('hidden',!entryState.remarks.has('Other'));renderEntryOptions()});
 }
 function fillAreaSelects(){
  $('#blockSelect').innerHTML=BLOCKS.map(x=>`<option>${esc(x)}</option>`).join('');
@@ -513,7 +580,7 @@ function materialRow(name=''){const div=document.createElement('div');div.classN
  const stock=data.materials.find(m=>m.name.toLowerCase()===name.toLowerCase());
  div.innerHTML=`<input class="mat-name" placeholder="Type material" value="${esc(name)}" data-id="${stock?stock.id:''}">
  <input class="mat-qty" type="number" min="0" step="any" value="1" aria-label="Qty">
- <select class="mat-unit">${['Nos','Kg','Bag','Mtr','Sq.ft','Sq.m','Ltr','Box','Set','Load'].map(u=>`<option ${stock&&stock.unit===u?'selected':''}>${u}</option>`).join('')}</select>
+ <select class="mat-unit">${ENTRY_OPTIONS[entryState.trade].units.map(u=>`<option ${stock&&stock.unit===u?'selected':''}>${u}</option>`).join('')}</select>
  <button type="button" aria-label="Remove">✕</button>`;
  div.querySelector('button').onclick=()=>div.remove();return div}
 function syncMaterialRows(){
@@ -525,7 +592,7 @@ function syncMaterialRows(){
 const _renderEntryOptions=renderEntryOptions;
 renderEntryOptions=function(){_renderEntryOptions();syncMaterialRows()};
 $('#newEntryBtn').onclick=()=>{const f=$('#entryForm');f.reset();f.date.value=today();
- Object.assign(entryState,{trade:'Civil',activity:'',status:'Ongoing',manpower:2});
+ Object.assign(entryState,{trade:isAdmin()?(myDept()||'General'):myDept(),activity:'',status:'Ongoing',manpower:2});
  entryState.materials.clear();entryState.machines.clear();entryState.needs.clear();entryState.remarks.clear();
  ['#activityCustom','#blockCustom','#areaCustom','#manpowerCustom','#machineCustom','#needCustom','#needQty','#remarkCustom'].forEach(s=>$(s).classList.add('hidden'));
  $('#siteSelect').innerHTML=data.sites.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('');
@@ -556,5 +623,5 @@ $('#entryForm').addEventListener('submit',async e=>{e.preventDefault();const f=n
   for(const item of needs)await rest('/requirements',{method:'POST',body:JSON.stringify({company_id:company.id,site_id:f.get('site'),requested_by:me.id,entry_id:entry.id,item,qty:$('#needQty').value.trim(),note:`From ${entryState.trade} daily entry`,status:'pending'})});
   $('#entryDialog').close();toast('Entry submitted for admin approval');reload('log');
  }catch(err){toast(err.message)}});
-if('serviceWorker' in navigator&&location.protocol.startsWith('http')){let refreshing=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(refreshing||sessionStorage.getItem('worklyra_sw17'))return;refreshing=true;sessionStorage.setItem('worklyra_sw17','1');location.reload()});navigator.serviceWorker.register('sw.js?v=17',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{})}
+if('serviceWorker' in navigator&&location.protocol.startsWith('http')){let refreshing=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(refreshing||sessionStorage.getItem('worklyra_sw25'))return;refreshing=true;sessionStorage.setItem('worklyra_sw25','1');location.reload()});navigator.serviceWorker.register('sw.js?v=25',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{})}
 boot();

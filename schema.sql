@@ -22,7 +22,7 @@ create table profiles (
   employee_id text,                     -- optional: company/member ID e.g. ULCCS member no.
   phone text,
   job_role text check (job_role in ('Company Admin','PM','Engineer','Site Engineer','Supervisor','Labour')),
-  trade text check (trade in ('Civil','Mechanical','Electrical','Plumbing','HVAC / MEP','Finishing','Safety','General')),
+  trade text check (trade in ('Electrical','Plumbing','HVAC','Fire','Civil','Mechanical','Finishing','Safety','Administration','General','HVAC / MEP')),
   company_name text,
   site_name text,
   company_invite_code text,
