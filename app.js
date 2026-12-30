@@ -560,6 +560,7 @@ function renderSettings(){
   <div class="setting-row"><span>Basic details</span><button class="small-btn" onclick="openOnboarding(true)">View</button></div>
   <div class="setting-row"><span>Dark mode</span><button class="small-btn ${dark?'primary':''}" onclick="toggleTheme()">${dark?'On':'Off'}</button></div>
   <div class="setting-row"><span>Sign-in</span><b>Google</b></div></div>
+ ${typeof syncHtml==='function'?syncHtml():''}
  ${isAdmin()&&!rolePreview?`<div class="card compact"><h3>Preview as</h3><p class="meta">Test role interface with sample data. Real data will not change.</p>
   <div class="chip-grid">${['Company Admin','PM','Engineer','Site Engineer','Supervisor','Labour'].map(r=>`<button type="button" class="opt-chip" onclick="startRolePreview('${r}')">${r}</button>`).join('')}</div>
   <label>Department<select id="previewDept">${DEPARTMENTS.map(d=>`<option ${d==='Electrical'?'selected':''}>${d}</option>`).join('')}</select></label></div>`:''}
@@ -1020,7 +1021,7 @@ $('#entryForm').addEventListener('submit',async e=>{e.preventDefault();const f=n
   for(const item of needs)await rest('/requirements',{method:'POST',body:JSON.stringify({company_id:company.id,site_id:f.get('site'),requested_by:me.id,entry_id:entry.id,item,qty:$('#needQty').value.trim(),note:`From ${entryState.trade} daily entry`,status:'pending'})});
   $('#entryDialog').close();toast(isAdmin()?'Entry saved · stock auto deducted':'Entry submitted for admin approval');reload('log');if(window.syncSoon)syncSoon();
  }catch(err){toast(err.message)}});
-if('serviceWorker' in navigator&&location.protocol.startsWith('http')){let refreshing=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(refreshing||sessionStorage.getItem('worklyra_sw45'))return;refreshing=true;sessionStorage.setItem('worklyra_sw45','1');location.reload()});navigator.serviceWorker.register('sw.js?v=45',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{})}
+if('serviceWorker' in navigator&&location.protocol.startsWith('http')){let refreshing=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(refreshing||sessionStorage.getItem('worklyra_sw46'))return;refreshing=true;sessionStorage.setItem('worklyra_sw46','1');location.reload()});navigator.serviceWorker.register('sw.js?v=46',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{})}
 
 /* Role Preview: sample data only, writes blocked, exit restores Admin */
 window.startRolePreview=label=>{
