@@ -7,6 +7,7 @@ let me=null,company=null,membership=null,data={sites:[],materials:[],entries:[],
 const PREVIEW=false; /* Google/email login live. Phone OTP hidden until SMS provider setup. */
 let theme=localStorage.getItem('worklyra_theme')||'light';document.body.classList.toggle('dark',theme==='dark');
 let rolePreview=null,savedReal=null;
+let guestMode=false;
 let currentPage='attendance',calCursor=new Date(),selectedDate=today(),calPersonId='',logDate=today(),deptFilter='All',matDeptFilter='All';
 const DEPARTMENTS=['Civil','Electrical','Plumbing','Fire','HVAC','ELV','MEP','Finishing','Interior','Mechanical','Survey','Safety','QA/QC','Planning','Store','Administration','General'];
 const normDept=d=>d==='HVAC / MEP'?'HVAC':(DEPARTMENTS.includes(d)?d:'General');
@@ -30,6 +31,7 @@ function toast(m){const t=$('#toast');t.textContent=m;t.classList.remove('hidden
 async function api(path,opts={},base='/rest/v1'){
  if(rolePreview)throw new Error('Role preview — changes are not saved');
  if(PREVIEW)throw new Error('Preview mode — changes are not saved');
+ if(guestMode)throw new Error('Guest mode — saved on this phone only');
  if(!SB||!ANON)throw new Error('Setup pending');
  const r=await fetch(SB+base+path,{...opts,headers:{apikey:ANON,Authorization:'Bearer '+(session?.access_token||ANON),'Content-Type':'application/json',...(opts.headers||{})}});
  const txt=await r.text();let body=null;try{body=txt?JSON.parse(txt):null}catch{body=txt}
@@ -71,6 +73,39 @@ const memberEmp=id=>data.members.find(m=>m.user_id===id)?.employee_id||data.memb
 const idBadge=id=>memberEmp(id)?` <span class="pill">ID ${esc(memberEmp(id))}</span>`:'';
 function show(view){['loginView','onboardingView','setupView','appView'].forEach(v=>{const el=$('#'+v);if(el)el.classList.toggle('hidden',v!==view)})}
 
+
+/* Guest / Self mode: no registration, phone localStorage only. */
+const GUEST_KEY='worklyra_guest_v1';
+function guestStore(){try{return JSON.parse(localStorage.getItem(GUEST_KEY))||{name:'Guest',dept:'General',attendance:{},entries:[]}}catch{return{name:'Guest',dept:'General',attendance:{},entries:[]}}}
+function saveGuestStore(g){localStorage.setItem(GUEST_KEY,JSON.stringify(g))}
+function loadGuestData(){
+ const g=guestStore();
+ me={id:'guest-self',full_name:g.name||'Guest',email:'Guest · this phone only',job_role:'Guest',trade:g.dept||'General',designation:'Guest'};
+ company={id:'guest-company',name:'Guest / Self mode',invite_code:''};
+ membership={id:'guest-m',user_id:me.id,role:'worker',status:'approved',job_role:'Guest'};
+ data={sites:[{id:'guest-site',name:'My site'}],materials:[],requirements:[],files:[],
+  members:[{id:'guest-m',user_id:me.id,role:'worker',status:'approved',profiles:{full_name:me.full_name,email:me.email,job_role:'Guest',trade:me.trade}}],
+  attendance:Object.entries(g.attendance||{}).map(([d,a])=>({id:'guest-a-'+d,worker_id:me.id,site_id:'guest-site',att_date:d,mark:a.mark,area:a.note||'',status:'approved',sites:{name:'My site'}})),
+  entries:(g.entries||[]).map(e=>({...e,worker_id:me.id,site_id:'guest-site',approval:'approved',profiles:{full_name:me.full_name},sites:{name:'My site'}}))};
+ currentPage='attendance';
+}
+function startGuest(){guestMode=true;rolePreview=null;localStorage.setItem('worklyra_guest_active','1');loadGuestData();renderApp();show('appView');switchTab('attendance');toast('Guest mode · saved on this phone only')}
+function exitGuest(){guestMode=false;localStorage.removeItem('worklyra_guest_active');me=company=membership=null;show('loginView')}
+function guestLogText(){
+ const g=guestStore();
+ const att=Object.entries(g.attendance||{}).sort().map(([d,a])=>`- ${d}: ${a.mark}${a.note?' · '+a.note:''}`).join('\n')||'- None';
+ const ent=(g.entries||[]).map(e=>`- ${e.entry_date} · ${e.block||''} ${e.area||''}: ${e.work_done} (${e.work_status}, manpower ${e.manpower})${(e.entry_materials||[]).length?' · Materials: '+e.entry_materials.map(m=>m.material_name+' '+m.qty+m.unit).join(', '):''}${e.remarks?' · '+e.remarks:''}`).join('\n')||'- None';
+ return `WORKLYRA GUEST LOG — ${g.name||'Guest'} · ${g.dept||'General'}\nExported: ${today()}\n\nAttendance\n${att}\n\nWork log\n${ent}`;
+}
+window.guestExport=async()=>{const text=guestLogText();
+ try{if(navigator.share){await navigator.share({title:'Worklyra Guest Log',text});return}}catch{}
+ try{await navigator.clipboard.writeText(text);toast('Guest log copied')}catch{
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/plain'}));a.download=`worklyra-guest-log-${today()}.txt`;a.click();toast('Guest log downloaded')}};
+window.guestClear=()=>{if(!confirm('Clear all guest attendance and work log from this phone?'))return;
+ localStorage.removeItem(GUEST_KEY);loadGuestData();rendered.clear();renderApp();switchTab('settings');toast('Guest data cleared')};
+window.guestSaveProfile=()=>{const g=guestStore();g.name=$('#guestName').value.trim()||'Guest';g.dept=$('#guestDept').value;saveGuestStore(g);loadGuestData();rendered.clear();renderApp();switchTab('settings');toast('Saved on this phone')};
+window.exitGuest=exitGuest;
+
 function loadDemo(){
  const d=n=>{const x=new Date();x.setDate(x.getDate()-n);return `${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,'0')}-${String(x.getDate()).padStart(2,'0')}`};
  me={id:'demo-admin',full_name:'Shameem KC',email:'preview@worklyra.local',employee_id:'29491',job_role:'Company Admin'};
@@ -108,6 +143,7 @@ function loadDemo(){
 }
 let _bootRetried=false;
 async function boot(){
+ if(!session&&localStorage.getItem('worklyra_guest_active')==='1'){startGuest();return}
  if(PREVIEW){loadDemo();renderApp();show('appView');return}
  if(!SB||!ANON){$('#setupNotice').classList.remove('hidden');show('loginView');return}
  if(!session){show('loginView');return}
@@ -152,7 +188,18 @@ if(_isNative()&&window.Capacitor.Plugins&&window.Capacitor.Plugins.App){
  window.Capacitor.Plugins.App.addListener('appUrlOpen',e=>_handleAuthUrl(e&&e.url));
  window.Capacitor.Plugins.App.getLaunchUrl().then(r=>{if(r&&r.url)_handleAuthUrl(r.url)}).catch(()=>{});
 }
-async function logout(){if(PREVIEW)return toast('Preview mode');try{await auth('/logout',{method:'POST'})}catch{}saveSession(null);me=company=membership=null;show('loginView')}
+$('#guestLogin').onclick=startGuest;
+async function redeemPasskey(shareId,passkey){
+ if(!session||!session.access_token){toast('First Continue with Google, then enter Admin passkey');return false}
+ if(!shareId||!passkey){toast('Enter share ID and passkey');return false}
+ try{const r=await api('/admin-passkey',{method:'POST',body:JSON.stringify({action:'redeem',share_id:shareId.trim().toUpperCase(),passkey})},'/functions/v1');
+  toast('Admin access open · '+(r.company_name||'company'));_bootRetried=false;await boot();return true;
+ }catch(e){toast(e.message);return false}
+}
+$('#passkeyLogin').onclick=()=>redeemPasskey($('#passkeyCompany').value,$('#passkeyValue').value);
+$('#passkeyJoinForm').addEventListener('submit',async e=>{e.preventDefault();const f=new FormData(e.target);
+ if(await redeemPasskey(String(f.get('shareId')||''),String(f.get('passkey')||'')))e.target.reset()});
+async function logout(){if(guestMode)return exitGuest();if(PREVIEW)return toast('Preview mode');try{await auth('/logout',{method:'POST'})}catch{}saveSession(null);me=company=membership=null;show('loginView')}
 $('#setupLogout').onclick=logout;$('#refreshSetup').onclick=boot;
 $('#createCompanyForm').addEventListener('submit',async e=>{
  e.preventDefault();const f=new FormData(e.target),btn=e.target.querySelector('button[type=submit],button.primary,button');
@@ -226,6 +273,7 @@ window.moveMonth=d=>{calCursor=new Date(calCursor.getFullYear(),calCursor.getMon
 window.setCalPerson=id=>{calPersonId=id;renderAttendance()};
 window.selectCalDate=ds=>{selectedDate=ds;renderAttendance()};
 window.markAttendance=async mark=>{
+ if(guestMode){const g=guestStore();g.attendance[selectedDate]={mark,note:$('#attNote')?.value||''};saveGuestStore(g);loadGuestData();renderAttendance();toast('Saved on this phone');return}
  try{const now=new Date().toTimeString().slice(0,8);
   await rest('/attendance?on_conflict=company_id,worker_id,att_date',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=representation'},
    body:JSON.stringify({company_id:company.id,site_id:data.sites[0]?.id||null,worker_id:me.id,att_date:selectedDate,area:$('#attNote')?.value||'',mark,in_time:mark==='absent'?null:now,status:isAdmin()?'approved':'pending'})});
@@ -280,7 +328,7 @@ window.decideEntry=async(id,decision)=>{try{
  if(decision==='approved')await rest('/rpc/approve_entry',{method:'POST',body:JSON.stringify({p_entry:id})});
  else await rest(`/daily_entries?id=eq.${id}`,{method:'PATCH',body:JSON.stringify({approval:'rejected'})});
  toast(decision==='approved'?'Approved · stock deducted':'Rejected');reload('log')}catch(e){toast(e.message)}};
-function renderMaterial(){const mats=visibleMaterials(),reqs=visibleRequirements();const low=mats.filter(m=>Number(m.balance)<=Number(m.low_threshold)).length;
+function renderMaterial(){if(guestMode){$('#tab-material').innerHTML=`<div class="page-head"><h3><img class="ic" src="icons/package.svg" alt="">Material</h3></div><div class="card muted">Material stock is for company team mode. Guest mode has own attendance &amp; work log only.</div>`;return}const mats=visibleMaterials(),reqs=visibleRequirements();const low=mats.filter(m=>Number(m.balance)<=Number(m.low_threshold)).length;
  $('#tab-material').innerHTML=`<div class="page-head"><h3><img class="ic" src="icons/package.svg" alt="">Material</h3>
  <span class="meta">${low?low+' low stock':'Stock OK'}</span></div>
  ${isAdmin()?`<div class="chip-grid dept-grid">${['All',...DEPARTMENTS].map(d=>`<button type="button" class="opt-chip${matDeptFilter===d?' selected':''}" onclick="setMatDeptFilter('${d}')">${d}</button>`).join('')}</div>`:`<span class="pill">${myDept()} department</span>`}
@@ -303,7 +351,7 @@ function fileRow(f){const targets=f.file_targets||[],done=targets.filter(t=>t.do
  <p class="meta">${esc(f.category)} · ${f.size_bytes?Math.round(f.size_bytes/1024)+' KB':''}${erased?' · erased':` · expires ${esc(f.expires_at?.slice(0,10)||'')}`} · <b>${done.length}/${targets.length} downloaded</b></p>
  ${isAdmin()&&pending.length?`<p class="meta"><b>Pending:</b> ${pending.map(nm).join(', ')}</p>`:''}
  <div class="row wrap">${action}${isAdmin()&&!erased?`<button class="danger small-btn" onclick="eraseFile('${f.id}')">Erase</button>`:''}</div></div>`}
-function renderFiles(){const approved=data.members.filter(m=>m.status==='approved'&&m.user_id!==me.id);
+function renderFiles(){if(guestMode){$('#tab-files').innerHTML=`<div class="page-head"><h3><img class="ic" src="icons/folder-open.svg" alt="">Files</h3></div><div class="card muted">Files are for company team mode. Guest mode has own attendance &amp; work log only.</div>`;return}const approved=data.members.filter(m=>m.status==='approved'&&m.user_id!==me.id);
  $('#tab-files').innerHTML=`<div class="page-head"><h3><img class="ic" src="icons/folder-open.svg" alt="">Files</h3><span class="meta">${data.files.filter(f=>f.status!=='erased').length} active</span></div>
  ${isAdmin()?`<details class="card compact upload-box"><summary><img class="ic" src="icons/upload.svg" alt="">Upload file</summary><div class="grid2">
   <label>Title<input id="fileTitle" placeholder="Drawing name"></label>
@@ -343,6 +391,9 @@ window.downloadBackup=()=>{const blob=new Blob([JSON.stringify({exported_at:new 
 function adminHtml(){if(!isAdmin())return '';
  return `<div class="card"><h3><img class="ic" src="icons/shield-check.svg" alt="">Admin</h3>
  <p class="meta">Company: <b>${esc(company.name)}</b> · Invite code: <b>${esc(company.invite_code||'')}</b></p>
+ <h4>Admin passkey</h4><p class="meta">Share ID: <b>${esc(company.invite_code||'')}</b>. Create a secret passkey and share both only with a trusted Admin. Passkey is stored hashed on the server, never shown again.</p>
+ <div class="row wrap"><button class="primary small-btn" onclick="createPasskey()">Create / regenerate passkey</button><span class="meta" id="passkeyStatus"></span></div>
+ <p class="meta" id="passkeyOnce"></p>
  <h4>Requests</h4>${data.members.filter(m=>m.status==='pending').map(m=>`<div class="card" style="box-shadow:none"><b>${esc(m.profiles.full_name)}</b>
   <p class="meta">${esc(m.profiles.email)}${memberEmp(m.user_id)?' · ID '+esc(memberEmp(m.user_id)):''}</p>
   <div class="row wrap"><select id="role-${m.id}" style="width:auto;margin:0">${[['admin','Company Admin'],['supervisor','PM'],['supervisor','Engineer'],['supervisor','Site Engineer'],['supervisor','Supervisor'],['worker','Labour'],['viewer','Viewer']].map(([r,label])=>`<option value="${r}|${label}" ${(m.job_role||m.profiles.job_role)===label||(!(m.job_role||m.profiles.job_role)&&r===m.role&&label===roleLabel(r))?'selected':''}>${label}</option>`).join('')}</select>
@@ -365,6 +416,11 @@ window.rejectMember=async id=>{try{await rest(`/memberships?id=eq.${id}`,{method
 window.addSite=async()=>{if(!$('#newSite').value.trim())return toast('Enter site name');try{await rest('/sites',{method:'POST',body:JSON.stringify({company_id:company.id,name:$('#newSite').value.trim(),location:$('#newSiteLoc').value.trim()})});toast('Site added');reload('settings')}catch(e){toast(e.message)}};
 window.addMaterial=async()=>{if(!$('#newMat').value.trim())return toast('Enter material name');try{await rest('/materials',{method:'POST',body:JSON.stringify({company_id:company.id,name:$('#newMat').value.trim(),unit:$('#newMatUnit').value||'Nos',balance:Number($('#newMatBal').value||0),low_threshold:Number($('#newMatLow').value||0)})});toast('Material added');reload('material')}catch(e){toast(e.message)}};
 
+window.createPasskey=async()=>{if(!confirm('Create a new Admin passkey? Old passkey will stop working.'))return;
+ try{const r=await api('/admin-passkey',{method:'POST',body:JSON.stringify({action:'set',company_id:company.id})},'/functions/v1');
+  const el=$('#passkeyOnce');if(el)el.innerHTML='New passkey (copy now, shown once): <b>'+esc(r.passkey)+'</b> · Share ID: <b>'+esc(company.invite_code||'')+'</b>';
+  toast('Admin passkey created');
+ }catch(e){toast(e.message)}};
 
 /* Member assessment: Supervisor+ view team profiles to assign work; Labour own only */
 function assessmentHtml(){
@@ -379,6 +435,21 @@ function assessmentHtml(){
 /* Settings */
 function renderSettings(){
  const dark=document.body.classList.contains('dark');
+ if(guestMode){const g=guestStore();
+  $('#tab-settings').innerHTML=`<div class="page-head"><h3><img class="ic" src="icons/settings.svg" alt="">Settings</h3><span class="meta">Guest / Self</span></div>
+  <div class="card compact"><h3>Guest profile</h3>
+   <label>Your name<input id="guestName" value="${esc(g.name||'Guest')}"></label>
+   <label>Department<select id="guestDept">${DEPARTMENTS.map(d=>`<option ${d===(g.dept||'General')?'selected':''}>${d}</option>`).join('')}</select></label>
+   <button class="primary" onclick="guestSaveProfile()">Save</button>
+   <p class="meta">No registration. Attendance &amp; work log are saved on this phone only. Clearing browser/app data will erase them — export regularly.</p></div>
+  <div class="card compact"><h3>My data</h3>
+   <div class="setting-row"><span>Attendance days</span><b>${Object.keys(g.attendance||{}).length}</b></div>
+   <div class="setting-row"><span>Work log entries</span><b>${(g.entries||[]).length}</b></div>
+   <div class="setting-row"><span>Export / share log</span><button class="small-btn primary" onclick="guestExport()">Share</button></div>
+   <div class="setting-row"><span>Dark mode</span><button class="small-btn ${dark?'primary':''}" onclick="toggleTheme()">${dark?'On':'Off'}</button></div>
+   <div class="setting-row"><span>Clear guest data</span><button class="small-btn danger" onclick="guestClear()">Clear</button></div></div>
+  <button class="danger big logout-bottom" onclick="exitGuest()"><img class="ic ic-white" src="icons/log-out.svg" alt="">Exit Guest mode</button>`;
+  return}
  $('#tab-settings').innerHTML=`<div class="page-head"><h3><img class="ic" src="icons/settings.svg" alt="">Settings</h3><span class="meta">${esc(isAdmin()?'Company Admin':(me.job_role||roleLabel(role())))}</span></div>
  <div class="card compact">
   <div class="setting-row"><span>Name</span><b>${esc(me.full_name||'—')}${me.employee_id?' · ID '+esc(me.employee_id):''}</b></div>
@@ -702,6 +773,19 @@ $('#entryForm').addEventListener('submit',async e=>{e.preventDefault();const f=n
  const manpower=entryState.manpower==='Other'?Number($('#manpowerCustom').value||0):entryState.manpower;
  const remarks=[...entryState.remarks].filter(x=>x!=='Other'&&x!=='No remarks');
  if(entryState.remarks.has('Other')&&$('#remarkCustom').value.trim())remarks.push($('#remarkCustom').value.trim());
+ if(guestMode){
+  const mats=$$('.material-row').map(r=>{const name=r.querySelector('.mat-name').value.trim();
+   return{material_name:name,qty:Number(r.querySelector('.mat-qty').value||0),unit:r.querySelector('.mat-unit').value}}).filter(m=>m.material_name&&m.qty>0);
+  const macs=[...entryState.machines].filter(x=>x!=='Other');
+  if(entryState.machines.has('Other')&&$('#machineCustom').value.trim())macs.push($('#machineCustom').value.trim());
+  const needs=[...entryState.needs].filter(x=>x!=='Other');
+  if(entryState.needs.has('Other')&&$('#needCustom').value.trim())needs.push($('#needCustom').value.trim());
+  const g=guestStore();g.entries=g.entries||[];
+  g.entries.unshift({id:'guest-e-'+Date.now(),entry_date:f.get('date'),block,area,work_done:`${entryState.trade} — ${activity}`,
+   work_status:entryState.status,manpower,remarks:[...remarks,...(needs.length?['Needs: '+needs.join(', ')+($('#needQty').value.trim()?' ('+$('#needQty').value.trim()+')':'')]:[])].join(' · '),
+   entry_materials:mats,entry_machines:macs.map(machine_name=>({machine_name}))});
+  saveGuestStore(g);loadGuestData();$('#entryDialog').close();toast('Saved on this phone');rendered.clear();renderApp();switchTab('log');return;
+ }
  try{const rows=await rest('/daily_entries',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify({
    company_id:company.id,site_id:f.get('site'),worker_id:me.id,entry_date:f.get('date'),block,area,
    work_done:`${entryState.trade} — ${activity}`,work_status:entryState.status,manpower,remarks:remarks.join(' · '),approval:'pending'})});
@@ -717,7 +801,7 @@ $('#entryForm').addEventListener('submit',async e=>{e.preventDefault();const f=n
   for(const item of needs)await rest('/requirements',{method:'POST',body:JSON.stringify({company_id:company.id,site_id:f.get('site'),requested_by:me.id,entry_id:entry.id,item,qty:$('#needQty').value.trim(),note:`From ${entryState.trade} daily entry`,status:'pending'})});
   $('#entryDialog').close();toast('Entry submitted for admin approval');reload('log');
  }catch(err){toast(err.message)}});
-if('serviceWorker' in navigator&&location.protocol.startsWith('http')){let refreshing=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(refreshing||sessionStorage.getItem('worklyra_sw32'))return;refreshing=true;sessionStorage.setItem('worklyra_sw32','1');location.reload()});navigator.serviceWorker.register('sw.js?v=32',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{})}
+if('serviceWorker' in navigator&&location.protocol.startsWith('http')){let refreshing=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(refreshing||sessionStorage.getItem('worklyra_sw33'))return;refreshing=true;sessionStorage.setItem('worklyra_sw33','1');location.reload()});navigator.serviceWorker.register('sw.js?v=33',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{})}
 
 /* Role Preview: sample data only, writes blocked, exit restores Admin */
 window.startRolePreview=label=>{

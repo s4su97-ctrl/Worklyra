@@ -573,3 +573,12 @@ table th:nth-child(2),table td:nth-child(2){text-align:center}
 .role-preview-banner span{flex:1}
 .role-preview-banner button{min-height:32px;padding:5px 12px;border-radius:999px;background:#fff;color:#5b21b6;border:0;font-weight:850;font-size:12px}
 .toast{bottom:calc(112px + env(safe-area-inset-bottom));max-width:calc(100vw - 32px);text-align:center;z-index:60}
+
+/* Guest / passkey login options */
+.login-note{margin:6px 2px 12px;text-align:center}
+.guest-btn{display:flex;align-items:center;justify-content:center;gap:8px;font-weight:700}
+.passkey-box{margin-top:6px;border:1px solid rgba(124,58,237,.22);border-radius:16px;padding:12px 14px;background:rgba(255,255,255,.55)}
+.passkey-box summary{cursor:pointer;font-weight:700;display:flex;align-items:center;gap:8px;list-style:none}
+.passkey-box summary::-webkit-details-marker{display:none}
+.passkey-box label{margin-top:10px}
+body.dark .passkey-box{background:rgba(19,38,53,.6);border-color:#244154}
