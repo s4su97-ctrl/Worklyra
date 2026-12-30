@@ -498,3 +498,39 @@ body.dark .card,body.dark .log-date,body.dark .hist-day,body.dark .log-summary s
 body.dark .bottom-nav{background:rgba(23,23,25,.86)}
 body.dark .login-card{background:rgba(23,23,25,.88)}
 @media(prefers-reduced-transparency:reduce){.bg-art{display:none}.card,.topbar,.bottom-nav{background:#fff;-webkit-backdrop-filter:none;backdrop-filter:none}}
+
+/* Compact v24 — smaller text/padding, more fits one screen */
+body{font-size:14px}
+.topbar{padding:10px 14px 4px}
+.brand.small .logo{width:34px;height:34px}
+.brand-text b{font-size:23px}
+#siteLine{font-size:12px}#companyLine{font-size:11px}
+.circle-btn{width:40px;height:40px;min-height:40px}.circle-btn .ic{width:18px;height:18px}
+main{padding:6px 12px calc(6px + env(safe-area-inset-bottom))}
+.card{padding:13px 14px;margin:7px 0;border-radius:20px}
+.card.compact{padding:11px 13px}
+.card h3{font-size:16px}.card.compact h3{font-size:15px}
+.page-head{padding:3px 4px 7px}.page-head h3{font-size:19px}.page-head h3 .ic{width:18px;height:18px}
+.meta{font-size:12px}.pill{font-size:11px;padding:2px 8px}
+button{min-height:42px;font-size:14px;padding:8px 12px}
+.small-btn{min-height:33px;padding:5px 11px;font-size:12.5px}
+input,select,textarea{min-height:44px;font-size:15px;padding:10px 12px}
+label{font-size:12.5px;margin:10px 0}.field-label{font-size:12.5px}
+.opt-chip{min-height:36px;padding:7px 11px;font-size:13px}
+.cal-card{padding:13px 14px;border-radius:22px}
+.cal-head h3{font-size:17px}.cal-nav{width:34px;height:34px;min-height:34px}
+.cal-week,.cal-grid{gap:5px;max-width:330px}
+.cal-day{font-size:13.5px;min-height:36px}
+.cal-summary{gap:6px;margin-top:9px}.cal-summary div{padding:7px 2px;border-radius:13px}.cal-summary b{font-size:16px}.cal-summary span{font-size:10.5px}
+.cal-actions button{min-height:46px;font-size:14px}
+.status-chip{padding:9px 11px;border-radius:18px}.status-chip b{font-size:12.5px}.status-chip span{font-size:11.5px}
+.log-date{padding:7px 10px}.log-summary span{padding:7px 3px;font-size:10.5px}.log-summary b{font-size:15px}
+.hist-day{flex-basis:31px;height:38px}.hist-day span{font-size:12px}
+.setting-row{padding:10px 0}
+.bottom-nav{padding:6px 9px calc(6px + env(safe-area-inset-bottom))}
+.bottom-nav-item{min-height:46px}.bottom-nav-item .ic{width:19px;height:19px}
+.centre-action{width:54px;height:54px;min-height:54px;top:-15px}.centre-action .ic{width:20px;height:20px}
+.login-card{padding:22px 20px}.brand h1{font-size:30px}
+dialog{border-radius:24px}#entryForm{padding:16px}.dialog-head h3{font-size:20px}
+.field{margin:11px 0}
+table th,table td{padding:9px 7px}
