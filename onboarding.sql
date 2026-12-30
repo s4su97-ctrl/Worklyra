@@ -17,7 +17,7 @@ alter table public.profiles
 
 alter table public.profiles drop constraint if exists profiles_job_role_check;
 alter table public.profiles add constraint profiles_job_role_check
-  check (job_role is null or job_role in ('PM','Engineer','Site Engineer','Supervisor','Labour'));
+  check (job_role is null or job_role in ('Company Admin','PM','Engineer','Site Engineer','Supervisor','Labour'));
 
 alter table public.profiles drop constraint if exists profiles_trade_check;
 alter table public.profiles add constraint profiles_trade_check
@@ -28,6 +28,9 @@ alter table public.memberships
   add column if not exists job_role text,
   add column if not exists trade text,
   add column if not exists phone text;
+alter table public.memberships drop constraint if exists memberships_job_role_check;
+alter table public.memberships add constraint memberships_job_role_check
+  check (job_role is null or job_role in ('Company Admin','PM','Engineer','Site Engineer','Supervisor','Labour','Viewer'));
 
 -- RLS: user can read/update only own profile (onboarding save once).
 alter table public.profiles enable row level security;

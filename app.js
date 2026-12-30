@@ -7,7 +7,8 @@ let me=null,company=null,membership=null,data={sites:[],materials:[],entries:[],
 const PREVIEW=false; /* Google/email login live. Phone OTP hidden until SMS provider setup. */
 let theme=localStorage.getItem('worklyra_theme')||'light';document.body.classList.toggle('dark',theme==='dark');
 let currentPage='attendance',calCursor=new Date(),selectedDate=today(),calPersonId='',logDate=today();
-const role=()=>membership?.role||'viewer',isAdmin=()=>role()==='admin',isSuper=()=>['admin','supervisor'].includes(role()),canEdit=()=>['admin','supervisor','worker'].includes(role());
+const ROLE_LABEL={admin:'Company Admin',supervisor:'Supervisor',worker:'Labour',viewer:'Viewer'};
+const role=()=>membership?.role||'viewer',roleLabel=r=>ROLE_LABEL[r]||r||'Viewer',memberRoleLabel=m=>m?.role==='admin'?'Company Admin':(m?.job_role||m?.profiles?.job_role||roleLabel(m?.role)),isAdmin=()=>role()==='admin',isSuper=()=>['admin','supervisor'].includes(role()),canEdit=()=>['admin','supervisor','worker'].includes(role());
 /* Log permissions: Labour/worker sees ONLY own work/log/attendance.
    Supervisor & above view team date log. Edit Admin only. */
 const canViewLog=()=>isSuper()||role()==='worker',canEditLog=()=>isAdmin();
@@ -48,7 +49,7 @@ async function loadData(){
   rest(`/requirements?${q}&select=*,profiles(full_name,employee_id),sites(name)&order=created_at.desc`),
   rest(`/attendance?${q}&select=*,profiles(full_name,employee_id),sites(name)&order=att_date.desc&limit=500`),
   rest(`/files?${q}&select=*,file_targets(*),sites(name)&order=created_at.desc`),
-  rest(`/memberships?${q}&select=*,profiles(full_name,email,employee_id)&order=created_at.asc`)]);
+  rest(`/memberships?${q}&select=*,profiles(full_name,email,employee_id,job_role,trade,experience_years,work_knowledge,skills,tools_known,safety_knowledge,preferred_work)&order=created_at.asc`).catch(()=>rest(`/memberships?${q}&select=*,profiles(full_name,email,employee_id)&order=created_at.asc`))]);
  data={sites,materials,entries,requirements,attendance,files,members};
 }
 const memberName=id=>data.members.find(m=>m.user_id===id)?.profiles?.full_name||'';
@@ -58,11 +59,11 @@ function show(view){['loginView','signupView','otpView','onboardingView','setupV
 
 function loadDemo(){
  const d=n=>{const x=new Date();x.setDate(x.getDate()-n);return `${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,'0')}-${String(x.getDate()).padStart(2,'0')}`};
- me={id:'demo-admin',full_name:'Shameem KC',email:'preview@worklyra.local',employee_id:'29491'};
+ me={id:'demo-admin',full_name:'Shameem KC',email:'preview@worklyra.local',employee_id:'29491',job_role:'Company Admin'};
  company={id:'demo-company',name:'Demo Company',invite_code:'DEMO26'};
  membership={id:'demo-m1',user_id:me.id,role:'admin',status:'approved',employee_id:'29491'};
  const members=[
-  {id:'demo-m1',user_id:'demo-admin',role:'admin',status:'approved',employee_id:'29491',profiles:{full_name:'Shameem KC',email:'preview@worklyra.local',employee_id:'29491'}},
+  {id:'demo-m1',user_id:'demo-admin',role:'admin',status:'approved',employee_id:'29491',profiles:{full_name:'Shameem KC',email:'preview@worklyra.local',employee_id:'29491',job_role:'Company Admin',trade:'General',experience_years:'5-10 years',work_knowledge:'Expert',skills:['Supervision','Measurement'],tools_known:['Hand tools'],safety_knowledge:'Good',preferred_work:'Supervision'}},
   {id:'demo-m2',user_id:'demo-w1',role:'supervisor',status:'approved',employee_id:'1002',profiles:{full_name:'Arun Kumar',email:'arun@demo.local',employee_id:'1002',job_role:'Supervisor',trade:'Electrical',experience_years:'5-10 years',work_knowledge:'Good',skills:['Wiring','DB work','Testing'],tools_known:['Multimeter','Drill machine'],safety_knowledge:'Good',preferred_work:'Supervision'}},
   {id:'demo-m3',user_id:'demo-w2',role:'worker',status:'approved',employee_id:'1003',profiles:{full_name:'Nimal Raj',email:'nimal@demo.local',employee_id:'1003',job_role:'Labour',trade:'Electrical',experience_years:'1-3 years',work_knowledge:'Basic',skills:['Light fixing','Conduit laying','Helper work'],tools_known:['Drill machine','Ladder'],safety_knowledge:'Basic',preferred_work:'Light fixing'}},
   {id:'demo-m4',user_id:'demo-w3',role:'worker',status:'approved',employee_id:'1004',profiles:{full_name:'Sourav Das',email:'sourav@demo.local',employee_id:'1004',job_role:'Labour',trade:'Civil',experience_years:'3-5 years',work_knowledge:'Good',skills:['Plastering','Block work','Tiling'],tools_known:['Cutting machine','Scaffold'],safety_knowledge:'Good',preferred_work:'Plastering'}},
@@ -146,7 +147,9 @@ $('#setupLogout').onclick=logout;$('#refreshSetup').onclick=boot;
 $('#createCompanyForm').addEventListener('submit',async e=>{
  e.preventDefault();const f=new FormData(e.target);
  try{await rest('/rpc/create_company',{method:'POST',body:JSON.stringify({p_name:f.get('companyName'),p_site_name:f.get('siteName')||null,p_employee_id:me.employee_id||null})});
-  toast('Company created · you are admin');boot()}catch(err){toast(err.message)}
+  me.job_role='Company Admin';
+  try{await rest(`/profiles?id=eq.${me.id}`,{method:'PATCH',body:JSON.stringify({job_role:'Company Admin'})})}catch{}
+  toast('Company created · you are Company Admin');boot()}catch(err){toast(err.message)}
 });
 $('#joinCompanyForm').addEventListener('submit',async e=>{
  e.preventDefault();const f=new FormData(e.target);
@@ -304,7 +307,7 @@ function renderFiles(){const approved=data.members.filter(m=>m.status==='approve
   <label>Category<select id="fileCat">${['Drawing','BOQ','Safety','Photo','Document'].map(c=>`<option>${c}</option>`).join('')}</select></label>
   <label>File<input id="fileInput" type="file" accept=".pdf,image/*,.doc,.docx,.xls,.xlsx,.dwg"></label>
   <label>Expiry<select id="fileExpiry"><option value="3">3 days</option><option value="7" selected>7 days</option><option value="14">14 days</option><option value="30">30 days</option></select></label></div>
-  <p class="meta"><b>Send to</b></p><div class="chips">${approved.map(m=>`<label class="chip"><input type="checkbox" class="file-target" value="${m.user_id}" checked> ${esc(m.profiles.full_name)}${memberEmp(m.user_id)?' · ID '+esc(memberEmp(m.user_id)):''} · ${esc(m.role)}</label>`).join('')||'No members'}</div>
+  <p class="meta"><b>Send to</b></p><div class="chips">${approved.map(m=>`<label class="chip"><input type="checkbox" class="file-target" value="${m.user_id}" checked> ${esc(m.profiles.full_name)}${memberEmp(m.user_id)?' · ID '+esc(memberEmp(m.user_id)):''} · ${esc(memberRoleLabel(m))}</label>`).join('')||'No members'}</div>
   <button class="primary" onclick="uploadFile()" style="margin-top:10px">Send</button></details>`:''}
  ${data.files.map(fileRow).join('')||'<div class="card muted">No files</div>'}`}
 window.uploadFile=async()=>{if(PREVIEW)return toast('Preview mode — upload save aavilla');const file=$('#fileInput').files[0];if(!file)return toast('Choose a file first');
@@ -338,10 +341,10 @@ function adminHtml(){if(!isAdmin())return '';
  <p class="meta">Company: <b>${esc(company.name)}</b> · Invite code: <b>${esc(company.invite_code||'')}</b></p>
  <h4>Requests</h4>${data.members.filter(m=>m.status==='pending').map(m=>`<div class="card" style="box-shadow:none"><b>${esc(m.profiles.full_name)}</b>
   <p class="meta">${esc(m.profiles.email)}${memberEmp(m.user_id)?' · ID '+esc(memberEmp(m.user_id)):''}</p>
-  <div class="row wrap"><select id="role-${m.id}" style="width:auto;margin:0">${['worker','supervisor','viewer','admin'].map(r=>`<option ${r===m.role?'selected':''}>${r}</option>`).join('')}</select>
+  <div class="row wrap"><select id="role-${m.id}" style="width:auto;margin:0">${[['admin','Company Admin'],['supervisor','PM'],['supervisor','Engineer'],['supervisor','Site Engineer'],['supervisor','Supervisor'],['worker','Labour'],['viewer','Viewer']].map(([r,label])=>`<option value="${r}|${label}" ${(m.job_role||m.profiles.job_role)===label||(!(m.job_role||m.profiles.job_role)&&r===m.role&&label===roleLabel(r))?'selected':''}>${label}</option>`).join('')}</select>
   <button class="primary" onclick="approveMember('${m.id}')">Approve</button><button class="danger" onclick="rejectMember('${m.id}')">Reject</button></div></div>`).join('')||'<p class="muted">No requests</p>'}
  <h4>Members</h4><table><tr><th>Name</th><th>ID</th><th>Email</th><th>Role</th></tr>
- ${data.members.filter(m=>m.status==='approved').map(m=>`<tr><td><b>${esc(m.profiles.full_name)}</b></td><td><b>${esc(memberEmp(m.user_id)||'—')}</b></td><td>${esc(m.profiles.email)}</td><td><span class="pill">${esc(m.role)}</span></td></tr>`).join('')}</table></div>
+ ${data.members.filter(m=>m.status==='approved').map(m=>`<tr><td><b>${esc(m.profiles.full_name)}</b></td><td><b>${esc(memberEmp(m.user_id)||'—')}</b></td><td>${esc(m.profiles.email)}</td><td><span class="pill">${esc(memberRoleLabel(m))}</span></td></tr>`).join('')}</table></div>
  <div class="card"><h3>Sites</h3>${data.sites.map(s=>`<p><b>${esc(s.name)}</b> <span class="meta">${esc(s.location||'')}</span></p>`).join('')||'<p class="muted">No sites</p>'}
  <div class="grid2"><label>New site<input id="newSite" placeholder="Site name"></label><label>Location<input id="newSiteLoc" placeholder="Place"></label></div>
  <button class="primary" onclick="addSite()">Add site</button></div>
@@ -349,7 +352,10 @@ function adminHtml(){if(!isAdmin())return '';
  <label>Material<input id="newMat" placeholder="Tube Light 20W"></label><label>Unit<input id="newMatUnit" value="Nos"></label>
  <label>Opening balance<input id="newMatBal" type="number" value="0"></label><label>Low below<input id="newMatLow" type="number" value="10"></label></div>
  <button class="primary" onclick="addMaterial()">Add material</button></div>`}
-window.approveMember=async id=>{try{await rest(`/memberships?id=eq.${id}`,{method:'PATCH',body:JSON.stringify({status:'approved',role:$('#role-'+id).value,approved_by:me.id,approved_at:new Date().toISOString()})});toast('Member approved');reload('settings')}catch(e){toast(e.message)}};
+window.approveMember=async id=>{const [perm,jobRole]=$('#role-'+id).value.split('|');const body={status:'approved',role:perm,approved_by:me.id,approved_at:new Date().toISOString()};
+ try{await rest(`/memberships?id=eq.${id}`,{method:'PATCH',body:JSON.stringify({...body,job_role:jobRole})})}
+ catch{await rest(`/memberships?id=eq.${id}`,{method:'PATCH',body:JSON.stringify(body)})}
+ toast('Member approved · '+jobRole);reload('settings')};
 window.rejectMember=async id=>{try{await rest(`/memberships?id=eq.${id}`,{method:'PATCH',body:JSON.stringify({status:'rejected'})});reload('settings')}catch(e){toast(e.message)}};
 window.addSite=async()=>{try{await rest('/sites',{method:'POST',body:JSON.stringify({company_id:company.id,name:$('#newSite').value.trim(),location:$('#newSiteLoc').value.trim()})});toast('Site added');reload('settings')}catch(e){toast(e.message)}};
 window.addMaterial=async()=>{try{await rest('/materials',{method:'POST',body:JSON.stringify({company_id:company.id,name:$('#newMat').value.trim(),unit:$('#newMatUnit').value||'Nos',balance:Number($('#newMatBal').value||0),low_threshold:Number($('#newMatLow').value||0)})});toast('Material added');reload('material')}catch(e){toast(e.message)}};
@@ -361,19 +367,19 @@ function assessmentHtml(){
  if(!list.length)return '';
  return `<div class="card compact"><h3><img class="ic" src="icons/clipboard-check.svg" alt="">Member assessment</h3>
  <p class="meta">${isSuper()?'Assign work by skill / experience':'Your profile'}</p>
- ${list.map(m=>{const p=m.profiles||{};return `<details class="assess-item"><summary><b>${esc(p.full_name||'Member')}</b> <span class="pill">${esc(p.job_role||m.role)}</span> <span class="meta">${esc(p.trade||'')} · ${esc(p.experience_years||'')}</span></summary>
+ ${list.map(m=>{const p=m.profiles||{};return `<details class="assess-item"><summary><b>${esc(p.full_name||'Member')}</b> <span class="pill">${esc(memberRoleLabel(m))}</span> <span class="meta">${esc(p.trade||'')} · ${esc(p.experience_years||'')}</span></summary>
  <p class="line"><span class="pill">ID ${esc(memberEmp(m.user_id)||'—')}</span> <span class="pill">${esc(p.work_knowledge||'Knowledge —')}</span> <span class="pill">Safety ${esc(p.safety_knowledge||'—')}</span></p>
  <p class="meta">Skills: ${esc((p.skills||[]).join(', ')||'—')}<br>Tools: ${esc((p.tools_known||[]).join(', ')||'—')}<br>Preferred: ${esc(p.preferred_work||'—')}</p></details>`}).join('')}</div>`;
 }
 /* Settings */
 function renderSettings(){
  const dark=document.body.classList.contains('dark');
- $('#tab-settings').innerHTML=`<div class="page-head"><h3><img class="ic" src="icons/settings.svg" alt="">Settings</h3><span class="meta">${esc(role())}</span></div>
+ $('#tab-settings').innerHTML=`<div class="page-head"><h3><img class="ic" src="icons/settings.svg" alt="">Settings</h3><span class="meta">${esc(roleLabel(role()))}</span></div>
  <div class="card compact">
   <div class="setting-row"><span>Name</span><b>${esc(me.full_name||'—')}${me.employee_id?' · ID '+esc(me.employee_id):''}</b></div>
   <div class="setting-row"><span>Email</span><b>${esc(me.email||'—')}</b></div>
   <div class="setting-row"><span>Company</span><b>${esc(company.name||'—')}</b></div>
-  <div class="setting-row"><span>Role / Trade</span><b>${esc(me.job_role||role())}${me.trade?' · '+esc(me.trade):''}</b></div>
+  <div class="setting-row"><span>Role / Trade</span><b>${esc(isAdmin()?'Company Admin':(me.job_role||roleLabel(role())))}${me.trade?' · '+esc(me.trade):''}</b></div>
   <div class="setting-row"><span>Basic details</span><button class="small-btn" onclick="openOnboarding(true)">View</button></div>
   <div class="setting-row"><span>Dark mode</span><button class="small-btn ${dark?'primary':''}" onclick="toggleTheme()">${dark?'On':'Off'}</button></div>
   <div class="setting-row"><span>Privacy & security</span><button class="small-btn" onclick="resetPassword()">Reset password</button></div></div>
@@ -386,7 +392,7 @@ window.logout=logout;
 window.resetPassword=async()=>{try{await auth('/recover',{method:'POST',body:JSON.stringify({email:me.email})});toast('Reset email sent')}catch(e){toast(e.message)}};
 
 /* Onboarding: basic details once after first login */
-const ONB_ROLES=['PM','Engineer','Site Engineer','Supervisor','Labour'];
+const ONB_ROLES=['Company Admin','PM','Engineer','Site Engineer','Supervisor','Labour'];
 const ONB_TRADES=['Civil','Mechanical','Electrical','Plumbing','HVAC / MEP','Finishing','Safety','General'];
 const onbState={role:'Site Engineer',trade:'General',experience:'1-3 years',knowledge:'Basic',safety:'Basic',preferred:'',skills:new Set(),tools:new Set()};
 const ONB_EXP=['Fresher','0-1 years','1-3 years','3-5 years','5-10 years','10+ years'];

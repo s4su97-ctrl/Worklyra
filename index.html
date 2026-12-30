@@ -3,7 +3,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0f2a3d"><title>Worklyra</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Crect%20width%3D%22100%22%20height%3D%22100%22%20rx%3D%2224%22%20fill%3D%22%230f2a3d%22%2F%3E%3Cpath%20d%3D%22M18%2028l12%2044%2014-30%2012%2030%22%20fill%3D%22none%22%20stroke%3D%22%23ffffff%22%20stroke-width%3D%2210%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3Cpath%20d%3D%22M56%2072L74%2028%22%20fill%3D%22none%22%20stroke%3D%22%23f59e0b%22%20stroke-width%3D%2210%22%20stroke-linecap%3D%22round%22%2F%3E%3Ccircle%20cx%3D%2280%22%20cy%3D%2224%22%20r%3D%225%22%20fill%3D%22%23f59e0b%22%2F%3E%3C%2Fsvg%3E">
-<link rel="manifest" href="manifest.webmanifest?v=19"><link rel="stylesheet" href="styles.css?v=19">
+<link rel="manifest" href="manifest.webmanifest?v=20"><link rel="stylesheet" href="styles.css?v=20">
 </head><body>
 <svg class="bg-art" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMax slice" aria-hidden="true" focusable="false">
 <defs>
@@ -85,7 +85,7 @@
  <div class="brand"><div class="logo" aria-label="Worklyra logo"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="24" fill="#0f2a3d"/><path d="M18 28l12 44 14-30 12 30" fill="none" stroke="#ffffff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><path d="M56 72L74 28" fill="none" stroke="#f59e0b" stroke-width="10" stroke-linecap="round"/><circle cx="80" cy="24" r="5" fill="#f59e0b"/></svg></div><div><h1>Basic details</h1><p>One time only</p></div></div>
  <form id="onboardingForm">
   <label>Your name<input name="name" required placeholder="Full name" autocomplete="name"></label>
-  <div class="field"><span class="field-label">Role</span><div class="chip-grid" id="onbRoleChips"></div></div>
+  <div class="field"><span class="field-label">Role</span><div class="chip-grid" id="onbRoleChips"></div><p class="meta">Company create cheyyunna aal automatic Company Admin aanu.</p></div>
   <div class="field"><span class="field-label">Trade</span><div class="chip-grid" id="onbTradeChips"></div></div>
   <div class="grid2"><label>Company<input name="company" placeholder="Company name"></label>
   <label>Site<input name="site" placeholder="Site name"></label></div>
@@ -113,10 +113,10 @@
  <form id="createCompanyForm"><h3>Create company</h3>
   <label>Company name<input name="companyName" required placeholder="Company name"></label>
   <label>First site name<input name="siteName" placeholder="Site name"></label>
-  <button class="primary big" type="submit">Create</button></form>
+  <button class="primary big" type="submit">Create · Company Admin</button></form>
  <form id="joinCompanyForm"><h3>Join company</h3>
   <label>Invite code<input name="inviteCode" required placeholder="Invite code"></label>
-  <label>Role<select name="role"><option value="worker">Worker</option><option value="supervisor">Supervisor</option><option value="viewer">Viewer</option></select></label>
+  <label>Role<select name="role"><option value="supervisor">PM</option><option value="supervisor">Engineer</option><option value="supervisor">Site Engineer</option><option value="supervisor">Supervisor</option><option value="worker" selected>Labour</option><option value="viewer">Viewer</option></select></label><p class="meta">Company Admin role company creator-kku automatic aanu; join cheyyunnavarkku Admin assign cheyyunnathu Company Admin aanu.</p>
   <button class="big" type="submit">Join</button></form>
  <button id="setupLogout" class="danger big logout-bottom"><img class="ic ic-white" src="icons/log-out.svg" alt="" aria-hidden="true">Logout</button>
 </section></div>
@@ -164,5 +164,5 @@
  <button class="primary big" type="submit">Submit entry</button>
 </form></dialog>
 <div id="toast" class="toast hidden"></div>
-<script src="config.js?v=19"></script><script src="app.js?v=19"></script>
+<script src="config.js?v=20"></script><script src="app.js?v=20"></script>
 </body></html>
