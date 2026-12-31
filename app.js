@@ -378,7 +378,7 @@ function workersOn(ds){
   for(const w of parseWorkerNames(e.remarks))add(w.name,w.id,w.mark);
  for(const w of(data.workerDays?.[ds]||[]))add(w.name,w.id,w.mark);
  return[...map.values()]}
-const workerCount=ds=>workersOn(ds).filter(w=>!/supervisor/i.test(w.name)).length;
+const workerCount=ds=>{const named=workersOn(ds).filter(w=>!/supervisor/i.test(w.name)).length;if(named)return named;return Math.max(0,...(data.entries||[]).filter(e=>e.entry_date===ds&&e.approval!=='rejected').map(e=>Number(e.manpower||0)))};
 window.moveLogMonth=n=>{const d=new Date(logDate+'T00:00:00');d.setMonth(d.getMonth()+n,1);
  const ds=fmtDate(d.getFullYear(),d.getMonth(),1);if(ds<=today()){logDate=ds===fmtDate(new Date().getFullYear(),new Date().getMonth(),1)?today():ds;renderLog()}};
 function renderLog(){
@@ -1224,7 +1224,7 @@ $('#entryForm').addEventListener('submit',async e=>{e.preventDefault();if(!canCr
   g.entries.unshift({id:'guest-e-'+Date.now(),entry_date:f.get('date'),block,area,work_done:`${entryState.trade} — ${activity}`,
    work_status:entryState.status,manpower,remarks:[workerTag,...remarks,...(needs.length?['Needs: '+needs.join(', ')+(''?' ('+''+')':'')]:[])].join(' · '),
    entry_materials:mats,entry_machines:macs.map(machine_name=>({machine_name}))});
-  saveGuestStore(g);guestStockAdjust(mats,-1);loadGuestData();$('#entryDialog').close();toast('Saved · stock deducted (this phone)');rendered.clear();renderApp();switchTab('log');return;
+  saveGuestStore(g);guestStockAdjust(mats,-1);loadGuestData();logDate=f.get('date');$('#entryDialog').close();toast('Saved · stock deducted (this phone)');rendered.clear();renderApp();switchTab('log');return;
  }
  try{const rows=await rest('/daily_entries',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify({
    company_id:company.id,site_id:f.get('site'),worker_id:me.id,entry_date:f.get('date'),block,area,
@@ -1243,9 +1243,9 @@ $('#entryForm').addEventListener('submit',async e=>{e.preventDefault();if(!canCr
   const needs=[...entryState.needs].filter(x=>x!=='Other');
   if(entryState.needs.has('Other')&&$('#needCustom').value.trim())needs.push($('#needCustom').value.trim());
   for(const item of needs)await rest('/requirements',{method:'POST',body:JSON.stringify({company_id:company.id,site_id:f.get('site'),requested_by:me.id,entry_id:entry.id,item,qty:'',note:`From ${entryState.trade} daily entry`,status:'pending'})});
-  $('#entryDialog').close();toast(isAdmin()?'Entry saved · stock auto deducted':'Entry submitted for admin approval');reload('log');if(window.syncSoon)syncSoon();
+  logDate=f.get('date');$('#entryDialog').close();toast(isAdmin()?'Entry saved · stock auto deducted':'Entry submitted for admin approval');reload('log');if(window.syncSoon)syncSoon();
  }catch(err){toast(err.message)}});
-if('serviceWorker' in navigator&&location.protocol.startsWith('http')){let refreshing=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(refreshing||sessionStorage.getItem('worklyra_sw58'))return;refreshing=true;sessionStorage.setItem('worklyra_sw58','1');location.reload()});navigator.serviceWorker.register('sw.js?v=58',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{})}
+if('serviceWorker' in navigator&&location.protocol.startsWith('http')){let refreshing=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(refreshing||sessionStorage.getItem('worklyra_sw60'))return;refreshing=true;sessionStorage.setItem('worklyra_sw60','1');location.reload()});navigator.serviceWorker.register('sw.js?v=60',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{})}
 
 /* Role Preview: sample data only, writes blocked, exit restores Admin */
 window.startRolePreview=label=>{
